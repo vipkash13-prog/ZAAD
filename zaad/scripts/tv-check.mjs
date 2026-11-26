@@ -57,7 +57,12 @@ async function connect() {
 
 async function ready(page, condition) {
   for (let attempt = 0; attempt < 25; attempt++) {
-    if (await page.eval(condition)) return;
+    try {
+      if (await page.eval(condition)) return;
+    } catch (error) {
+      if (attempt === 24) throw error;
+      if (!error.message.startsWith('CDP evaluation timed out')) throw error;
+    }
     await delay(400);
   }
   throw new Error('WebView condition timed out: ' + condition);
