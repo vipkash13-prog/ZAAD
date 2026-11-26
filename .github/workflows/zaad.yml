@@ -55,7 +55,7 @@ jobs:
       - name: Build test APKs
         if: ${{ github.event_name != 'workflow_dispatch' || !inputs.sign_android }}
         working-directory: zaad/android
-        run: gradle --no-daemon assemblePhoneDebug assembleTvDebug
+        run: gradle --no-daemon assemblePhoneDebug assembleTvDebug assemblePhoneRelease assembleTvRelease
       - name: Build and verify signed APKs
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_android }}
         working-directory: zaad/android
@@ -81,9 +81,15 @@ jobs:
             test "$actual" = "$expected"
           done
       - uses: actions/upload-artifact@v6
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.sign_android }}
         with:
-          name: zaad-android-${{ inputs.sign_android && 'signed' || 'debug' }}
-          path: zaad/android/app/build/outputs/apk/**/*.apk
+          name: zaad-android-debug
+          path: zaad/android/app/build/outputs/apk/**/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: zaad-android-${{ inputs.sign_android && 'signed' || 'unsigned' }}
+          path: zaad/android/app/build/outputs/apk/**/release/*.apk
           if-no-files-found: error
 
   ios:
