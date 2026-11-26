@@ -188,7 +188,8 @@ function render() {
   const isSearch = route.startsWith('search=');
   const page = isSearch ? 'search' : route;
   const section = sections.find(([id]) => id === page);
-  const title = section?.[1] ?? { search:'نتائج البحث', saved:'المفضلة', about:'حول زاد' }[page];
+  const otherTitles = new Map([['search','نتائج البحث'], ['saved','المفضلة'], ['about','حول زاد']]);
+  const title = section?.[1] ?? otherTitles.get(page);
   $('home').hidden = Boolean(title);
   $('view').hidden = !title;
   for (const link of $('nav').children) {
@@ -214,6 +215,7 @@ function render() {
       if (isSearch) return normalize(query) && normalize(entry.title + ' ' + entry.text + ' ' + entry.reference).includes(normalize(query));
       if (page === 'saved') return saved.has(entry.id);
       if (page === 'qa') return entry.title.endsWith('؟');
+      if (page === 'quran') return /^https:\/\/quran\.com\/\d+\/\d+$/.test(entry.url);
       return page === 'more' || entry.section === page;
     });
     result.replaceChildren(...found.map(entryCard));

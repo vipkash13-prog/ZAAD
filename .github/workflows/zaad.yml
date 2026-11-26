@@ -63,6 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          test "$GITHUB_REF" = refs/heads/main
           : "${ZAAD_ANDROID_KEYSTORE_BASE64:?Missing ZAAD_ANDROID_KEYSTORE_BASE64}"
           : "${ZAAD_ANDROID_PASSWORD:?Missing ZAAD_ANDROID_PASSWORD}"
           ZAAD_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/zaad-release.XXXXXX.p12")"

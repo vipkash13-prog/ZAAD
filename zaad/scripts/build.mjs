@@ -1,4 +1,5 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import { auditedEntries } from './audit.mjs';
 
@@ -25,4 +26,8 @@ await build({
   legalComments: 'eof',
 });
 const worker = new URL('sw.js', dist);
-await writeFile(worker, (await readFile(worker, 'utf8')).replace('__VERSION__', version));
+const hash = createHash('sha256');
+for (const name of ['index.html', 'app.js', 'style.css', 'hero.webp', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']) {
+  hash.update(await readFile(new URL(name, dist)));
+}
+await writeFile(worker, (await readFile(worker, 'utf8')).replace('__VERSION__', version + '-' + hash.digest('hex').slice(0, 16)));
