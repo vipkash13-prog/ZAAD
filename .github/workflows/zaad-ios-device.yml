@@ -2,6 +2,10 @@ name: ZAAD iPhone device package
 
 on:
   workflow_dispatch:
+  push:
+    branches: [alpha-2]
+    paths:
+      - .github/workflows/zaad-ios-device.yml
 
 permissions:
   contents: read
