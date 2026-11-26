@@ -12,14 +12,20 @@ def adb(*args):
 
 
 def probe(mode):
-    for _ in range(2):
-        adb("shell", "am", "force-stop", PACKAGE)
-        result = adb("shell", "am", "instrument", "-w", "--no-window-animation",
-                     "-e", "mode", mode, "org.zaad.upgradeprobe/.UpgradeProbe")
-        if f"ZAAD_UPGRADE_PROBE_PASS:{mode}" in result:
-            return True
-        print(f"Instrumentation attempt for {mode}: {result}", flush=True)
-    print(adb("logcat", "-d", "-t", "300", "AndroidRuntime:E", "*:S"), flush=True)
+    adb("shell", "am", "force-stop", PACKAGE)
+    try:
+        completed = subprocess.run(
+            ["adb", "shell", "am", "instrument", "-w", "-e", "mode", mode,
+             "org.zaad.upgradeprobe/.UpgradeProbe"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=50,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"Instrumentation timed out during {mode}", flush=True)
+        return False
+    if completed.returncode == 0 and f"ZAAD_UPGRADE_PROBE_PASS:{mode}" in completed.stdout:
+        return True
+    print(f"Instrumentation attempt for {mode}: {completed.stdout}", flush=True)
+    print(adb("logcat", "-d", "-t", "500", "AndroidRuntime:E", "*:S"), flush=True)
     return False
 
 
