@@ -27,6 +27,7 @@ public final class MainActivity extends Activity {
     static {
         ASSETS.put("DATA-LICENSES.txt", "text/plain");
         ASSETS.put("adhan.mp3", "audio/mpeg");
+        ASSETS.put("tafseer.js", "text/javascript");
         ASSETS.put("index.html", "text/html");
         ASSETS.put("style.css", "text/css");
         ASSETS.put("app.js", "text/javascript");
@@ -96,6 +97,8 @@ public final class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
+                if ("https".equals(url.getScheme()) && "cdn.mp3quran.net".equals(url.getHost()) &&
+                        url.getPath() != null && url.getPath().matches("/audio/[a-z0-9-]+/r[0-9]+/[0-9]{3}\\.mp3")) return null;
                 String name = url.getLastPathSegment();
                 if (HOST.equals(url.getHost()) && name != null && ASSETS.containsKey(name)) {
                     try {

@@ -36,7 +36,11 @@ try {
   await page.goto(base + '#quran');
   await page.getByLabel('اختر سورة').selectOption('2');
   await page.waitForURL('**/#quran/2');
-  assert.equal(await page.locator('.reader .entry').count(), 24);
+  assert.equal(await page.locator('.reader article.entry').count(), 24);
+  assert.equal(await page.getByLabel('اختر القارئ').locator('option').count(), 3);
+  assert.match(await page.locator('.recitation audio').getAttribute('src'), /002\.mp3$/);
+  await page.locator('.tafseer summary').first().click();
+  await page.getByText(/مجمع الملك فهد.*1.0.1/).first().waitFor();
   await page.getByRole('link',{name:'الآيات التالية'}).first().click();
   await page.waitForURL('**/#quran/2/25');
   await page.getByRole('button',{name:'إضافة إلى المفضلة'}).first().click();
@@ -74,8 +78,10 @@ try {
   await page.locator('.tile').first().waitFor();
   await page.locator('.tile').first().click();
   await page.getByLabel('اختر سورة').selectOption('114');
-  await page.locator('.reader .entry').first().waitFor();
-  assert.equal(await page.locator('.reader .entry').count(), 6);
+  await page.locator('.reader article.entry').first().waitFor();
+  assert.equal(await page.locator('.reader article.entry').count(), 6);
+  await page.locator('.tafseer summary').first().click();
+  await page.getByText(/مجمع الملك فهد.*1.0.1/).first().waitFor();
   await context.setOffline(false);
 
   await page.goto(base + '#home');

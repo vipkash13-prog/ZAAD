@@ -75,3 +75,6 @@ body.tv .tile:focus{color:#fff5d8;background:#285a45}
   .entry button{margin:.55rem .35rem 0}.toolbar{gap:.25rem}.tools{gap:.4rem}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important}}
+.tafseer{margin-top:.75rem;border-top:1px solid var(--edge);padding-top:.55rem}.tafseer summary{cursor:pointer;color:var(--gold);padding:.35rem}.tafseer p{white-space:pre-wrap}
+.reader .tafseer p{font-size:1rem}.reader .footnote{opacity:.8}.recitation audio{display:block;width:min(100%,30rem);margin:.5rem 0}
+body.tv summary:focus{outline:.22rem solid #ffe5a7;outline-offset:.1rem}

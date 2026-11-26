@@ -1,3 +1,4 @@
+import { loadTafseer, recitationUrl, reciters } from './reading-resources.js';
 import { surahs, verseEntry, verseFromId, findVerses } from './quran.js';
 import { knownCities, getPlace, findCities, nearby } from './city-picker.js';
 import { dateIn, dayTimes, formatTime, PRAYER_AR, PRAYER_ORDER, SALAH_ORDER } from '../../lib/prayer-calc.ts';
@@ -79,6 +80,8 @@ function entryCard(entry) {
     if (location.hash === '#saved') { render(); $('view-title').focus(); }
   };
   card.append(element('h3', entry.title), element('p', entry.text), sourceLink(entry), save);
+  if (entry.id.startsWith('verse-')) card.append(tafseerDetail(entry));
+
   return card;
 }
 function updatePrayers(list) {
@@ -180,7 +183,57 @@ function cityPicker() {
   return card;
 }
 
-function quranReader(route) {
+function tafseerDetail(entry) {
+  const detail = element('details', null, 'tafseer');
+  detail.append(element('summary', 'التفسير الميسر'));
+  detail.addEventListener('toggle', async () => {
+    if (!detail.open || detail.childElementCount > 1) return;
+    const box = element('div', 'جارٍ فتح التفسير…');
+    detail.append(box);
+    try {
+      const [, surah, verse] = entry.id.split('-');
+      const { edition, chapters } = await loadTafseer();
+      const record = chapters[Number(surah) - 1].result[Number(verse) - 1];
+      box.replaceChildren(element('p', record.translation));
+      if (record.footnotes) box.append(element('p', record.footnotes, 'footnote'));
+      box.append(sourceLink({reference:edition.publisher + ' · إصدار ' + edition.version + ' · QuranEnc', url:edition.source}));
+    } catch {
+      box.textContent = 'تعذّر تحميل التفسير. افتحه بعد الاتصال أو استخدم رابط المصدر.';
+      detail.addEventListener('toggle', () => { if (!detail.open) box.remove(); }, { once:true });
+    }
+  });
+  return detail;
+}
+
+function recitation(surah) {
+  const section = element('div', null, 'entry recitation');
+  const heading = element('h3', 'تلاوة السورة · حفص عن عاصم');
+  const select = element('select');
+  select.setAttribute('aria-label', 'اختر القارئ');
+  for (const record of reciters) {
+    const option = element('option', record.name);
+    option.value = record.url;
+    select.append(option);
+  }
+  const audio = element('audio');
+  audio.controls = true;
+  audio.preload = 'none';
+  audio.setAttribute('aria-label','مشغل تلاوة السورة');
+  const status = element('p','التلاوة من MP3Quran وتتطلب اتصالًا.');
+  status.setAttribute('role','status');
+  audio.onerror = () => { status.textContent = 'تعذّر الوصول إلى التسجيل. تحقق من الاتصال.'; };
+  const update = () => {
+    audio.src = recitationUrl(select.value, surah.n);
+    status.textContent = 'التلاوة من MP3Quran وتتطلب اتصالًا.';
+  };
+  select.onchange = update;
+  update();
+  section.append(heading, select, audio, status,
+    sourceLink({reference:'مصدر التلاوة · MP3Quran',url:'https://www.mp3quran.net/ar'}));
+  return section;
+}
+
+function quranReader(route, mode = 'quran') {
   const wrap = element('div', null, 'reader');
   const select = element('select');
   select.setAttribute('aria-label', 'اختر سورة');
@@ -192,25 +245,31 @@ function quranReader(route) {
     option.value = String(surah.n);
     select.append(option);
   }
-  const [, number, ayah] = /^quran(?:\/(\d+)(?:\/(\d+))?)?$/.exec(route) || [];
+  const [, number, ayah] = /^(?:quran|tafseer)(?:\/(\d+)(?:\/(\d+))?)?$/.exec(route) || [];
   const source = sourceLink({reference:'النص العثماني · مشروع تنزيل', url:'https://tanzil.net/docs/text_license'});
   wrap.append(select, source);
-  select.onchange = () => { location.hash = 'quran' + (select.value ? '/' + select.value : ''); };
+  select.onchange = () => { location.hash = mode + (select.value ? '/' + select.value : ''); };
   const surah = surahs[Number(number) - 1];
   if (!surah) return wrap;
   select.value = String(surah.n);
+  if (mode === 'quran') wrap.append(recitation(surah));
   const first = Math.max(1, Math.min(Number(ayah) || 1, surah.verses.length));
   const start = Math.floor((first - 1) / 24) * 24;
   const end = Math.min(start + 24, surah.verses.length);
   const pager = () => {
     const nav = element('nav', null, 'choices');
     nav.setAttribute('aria-label','صفحات السورة');
-    if (start) nav.append(sectionLink(['quran/' + surah.n + '/' + (start - 23),'الآيات السابقة','‹']));
+    if (start) nav.append(sectionLink([mode + '/' + surah.n + '/' + (start - 23),'الآيات السابقة','‹']));
     nav.append(element('span', (start + 1).toLocaleString('ar') + '–' + end.toLocaleString('ar')));
-    if (end < surah.verses.length) nav.append(sectionLink(['quran/' + surah.n + '/' + (end + 1),'الآيات التالية','›']));
+    if (end < surah.verses.length) nav.append(sectionLink([mode + '/' + surah.n + '/' + (end + 1),'الآيات التالية','›']));
     return nav;
   };
-  wrap.append(pager(), ...surah.verses.slice(start, end).map((_, index) => entryCard(verseEntry(surah, start + index))), pager());
+  const verses = surah.verses.slice(start, end).map((_, index) => {
+    const card = entryCard(verseEntry(surah, start + index));
+    if (mode === 'tafseer') card.querySelector('details').open = true;
+    return card;
+  });
+  wrap.append(pager(), ...verses, pager());
   return wrap;
 }
 
@@ -291,6 +350,8 @@ function render() {
   const result = $('results');
   if (page === 'prayer') result.replaceChildren(prayerCard(), cityPicker(), reminderPanel(), ...entries.filter(entry => entry.section === 'adhan').map(entryCard));
   else if (page === 'quran') result.replaceChildren(quranReader(route));
+  else if (page === 'tafseer') result.replaceChildren(quranReader(route, 'tafseer'),
+    ...entries.filter(entry => entry.section === 'tafseer').map(entryCard));
   else if (page === 'quiz') result.replaceChildren(quiz());
   else if (page === 'about') {
     const license = element('a', 'ترخيص Falah وإشعار حقوق المؤلف', 'source');
@@ -343,7 +404,7 @@ theme.onclick = () => {
 document.addEventListener('keydown', event => {
   const direction = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1] }[event.key];
   if (!direction || event.target.matches?.('input, select, textarea')) return;
-  const interactive = [...document.querySelectorAll('a[href]:not(.skip), button:not(:disabled), input, select')]
+  const interactive = [...document.querySelectorAll('a[href]:not(.skip), button:not(:disabled), input, select, summary, audio[controls]')]
     .filter(node => node.getClientRects().length);
   if (!interactive.includes(document.activeElement)) {
     const initial = $('view').hidden ? $('tiles').firstElementChild : $('results').querySelector('a, button, select, input');
