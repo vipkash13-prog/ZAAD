@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+
+const adb = (...args) => execFileSync('adb', args, {encoding:'utf8'}).trim();
+const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+const packageId = 'org.zaad.app';
+const [baseline, candidate] = process.argv.slice(2);
+if (!baseline || !candidate) throw new Error('Usage: node tv-check.mjs <alpha.1 APK> <alpha.2 APK>');
+
+async function connect() {
+  adb('shell','am','start','-n',packageId + '/.MainActivity');
+  for (let attempt = 0; attempt < 35; attempt++) {
+    try {
+      const pid = adb('shell','pidof',packageId).split(' ')[0];
+      adb('forward','tcp:9227','localabstract:webview_devtools_remote_' + pid);
+      const devices = await (await fetch('http://127.0.0.1:9227/json/list')).json();
+      const target = devices.find(page => page.url.includes('appassets.androidplatform.net'));
+      if (!target) throw new Error('Page unavailable');
+      const socket = new WebSocket(target.webSocketDebuggerUrl);
+      await new Promise((resolve, reject) => {
+        socket.addEventListener('open', resolve, {once:true});
+        socket.addEventListener('error', reject, {once:true});
+      });
+      let sequence = 0;
+      return {
+        close:() => socket.close(),
+        eval: expression => new Promise((resolve, reject) => {
+          const id = ++sequence;
+          const timeout = setTimeout(() => reject(new Error('CDP evaluation timed out')), 5000);
+          const listener = event => {
+            const result = JSON.parse(event.data);
+            if (result.id !== id) return;
+            clearTimeout(timeout);
+            socket.removeEventListener('message', listener);
+            if (result.error || result.result?.exceptionDetails) reject(new Error(JSON.stringify(result)));
+            else resolve(result.result.result.value);
+          };
+          socket.addEventListener('message', listener);
+          socket.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true}}));
+        }),
+      };
+    } catch { await delay(1500); }
+  }
+  throw new Error('Android TV WebView did not expose its debug target.');
+}
+
+async function ready(page, condition) {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    if (await page.eval(condition)) return;
+    await delay(400);
+  }
+  throw new Error('WebView condition timed out: ' + condition);
+}
+assert.match(adb('shell','pm','list','features'), /android.software.leanback/);
+adb('install', baseline);
+let page = await connect();
+try {
+  await ready(page, 'document.querySelectorAll(".tile").length === 14');
+  await page.eval('localStorage.setItem("zaad-saved", JSON.stringify(["ease"]))');
+} finally { page.close(); }
+adb('install','-r',candidate);
+assert.match(adb('shell','dumpsys','package',packageId), /versionCode=1000002\b/);
+page = await connect();
+try {
+  await ready(page, 'document.body.classList.contains("tv") && document.querySelectorAll(".tile").length === 14');
+  assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), ['ease']);
+  await page.eval('document.activeElement.blur()');
+  adb('shell','input','keyevent','KEYCODE_DPAD_RIGHT');
+  await ready(page, 'document.activeElement.classList.contains("tile")');
+  const first = await page.eval('document.activeElement.hash');
+  adb('shell','input','keyevent','KEYCODE_DPAD_LEFT');
+  await ready(page, 'document.activeElement.classList.contains("tile") && document.activeElement.hash !== ' + JSON.stringify(first));
+  const target = await page.eval('document.activeElement.hash');
+  assert.equal(await page.eval('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
+  adb('shell','input','keyevent','KEYCODE_DPAD_CENTER');
+  await ready(page, 'location.hash === ' + JSON.stringify(target));
+  console.log('PASS Android TV emulator: hardware DPAD events, visible focus, update -r, retained favorites.');
+} finally { page.close(); }

@@ -1,12 +1,17 @@
 {
   "name": "zaad",
-  "version": "1.0.0-alpha.1",
+  "version": "1.0.0-alpha.2",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test scripts/*.test.mjs"
   },
-  "dependencies": { "adhan": "4.4.4" },
-  "devDependencies": { "esbuild": "0.27.3" }
+  "dependencies": {
+    "adhan": "4.4.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.3",
+    "playwright-core": "1.59.1"
+  }
 }

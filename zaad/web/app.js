@@ -1,3 +1,5 @@
+import { surahs, verseEntry, verseFromId, findVerses } from './quran.js';
+import { knownCities, getPlace, findCities, nearby } from './city-picker.js';
 import { dateIn, dayTimes, formatTime, PRAYER_AR, PRAYER_ORDER, SALAH_ORDER } from '../../lib/prayer-calc.ts';
 
 const entries = ZAAD_ENTRIES;
@@ -8,13 +10,6 @@ const sections = [
   ['tafseer','التفسير والمكتبة','▥'], ['zakat','الزكاة','◇'], ['pilgrimage','الحج والعمرة','▣'],
   ['prayer','مواقيت الصلاة والأذان','◷'], ['names','أسماء الله الحسنى','❋'],
 ];
-const cities = {
-  riyadh: ['الرياض', 24.7136, 46.6753, 'Asia/Riyadh', 'UmmAlQura'],
-  mecca: ['مكة المكرمة', 21.4225, 39.8262, 'Asia/Riyadh', 'UmmAlQura'],
-  medina: ['المدينة المنورة', 24.4672, 39.6111, 'Asia/Riyadh', 'UmmAlQura'],
-  cairo: ['القاهرة', 30.0444, 31.2357, 'Africa/Cairo', 'Egyptian'],
-  dubai: ['دبي', 25.2048, 55.2708, 'Asia/Dubai', 'Dubai'],
-};
 const $ = (id) => document.getElementById(id);
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -31,7 +26,10 @@ function put(key, value) {
 const stored = get('zaad-saved', []);
 const saved = new Set(Array.isArray(stored) ? stored : []);
 let city = get('zaad-city', 'riyadh');
-if (!Object.prototype.hasOwnProperty.call(cities, city)) city = 'riyadh';
+if (!getPlace(city) && city !== 'location') city = 'riyadh';
+let gpsPlace = get('zaad-location', null);
+if (city === 'location' && !gpsPlace) city = 'riyadh';
+const currentPlace = () => city === 'location' ? gpsPlace : getPlace(city);
 
 function sectionLink([id, title, icon], className) {
   const link = element('a', null, className);
@@ -78,13 +76,13 @@ function entryCard(entry) {
     else saved.add(entry.id);
     put('zaad-saved', [...saved]);
     updateSave();
-    if (location.hash === '#saved') render();
+    if (location.hash === '#saved') { render(); $('view-title').focus(); }
   };
   card.append(element('h3', entry.title), element('p', entry.text), sourceLink(entry), save);
   return card;
 }
 function updatePrayers(list) {
-  const [, lat, lng, timezone, method] = cities[city];
+  const [, lat, lng, timezone, method] = currentPlace();
   const now = new Date();
   const times = dayTimes({ lat, lng }, dateIn(timezone, now), method);
   const next = SALAH_ORDER.find(key => times[key] > now);
@@ -101,7 +99,9 @@ function prayerCard() {
   const card = element('article', null, 'card');
   const label = element('label', 'المدينة', 'city');
   const select = element('select');
-  for (const [id, [name]] of Object.entries(cities)) {
+  const options = Object.entries(knownCities);
+  if (!knownCities[city]) options.unshift([city, currentPlace()]);
+  for (const [id, [name]] of options) {
     const option = element('option', name);
     option.value = id;
     select.append(option);
@@ -110,20 +110,109 @@ function prayerCard() {
   label.append(select);
   const list = element('ul', null, 'prayers');
   select.onchange = () => {
-    city = select.value;
-    put('zaad-city', city);
-    document.querySelectorAll('.city select').forEach(menu => { menu.value = city; });
-    document.querySelectorAll('.prayers').forEach(updatePrayers);
+    chooseCity(select.value);
   };
   updatePrayers(list);
   card.append(header('مواقيت الصلاة', '◷'), label, list, element('p', 'المواقيت محسوبة حسب المدينة.', 'prayer-note'));
   return card;
 }
-$('daily').append(...[['praise','♧'],['good','▤'],['ease','▱']].flatMap(([id, icon]) => {
+const todayCards = $('daily');
+todayCards.append(...[['praise','♧'],['good','▤'],['ease','▱']].flatMap(([id, icon]) => {
   const entry = entries.find(candidate => candidate.id === id);
   return entry ? [quoteCard(entry, icon)] : [];
 }), prayerCard());
 setInterval(() => document.querySelectorAll('.prayers').forEach(updatePrayers), 30000);
+
+function chooseCity(id) {
+  city = id;
+  put('zaad-city', city);
+  for (const menu of document.querySelectorAll('.city select')) {
+    if (!Array.from(menu.options).some(option => option.value === city)) {
+      const option = element('option', currentPlace()[0]);
+      option.value = city;
+      menu.prepend(option);
+    }
+    menu.value = city;
+  }
+  document.querySelectorAll('.prayers').forEach(updatePrayers);
+  scheduleReminders();
+}
+
+function cityPicker() {
+  const card = element('article', null, 'entry');
+  const label = element('label', 'ابحث عن مدينة');
+  const search = element('input');
+  search.type = 'search';
+  search.autocomplete = 'off';
+  label.append(search);
+  const options = element('div', null, 'choices');
+  const status = element('p');
+  status.setAttribute('role', 'status');
+  const gps = element('button', 'استخدام موقعي');
+  search.oninput = () => {
+    const found = findCities(search.value, normalize);
+    options.replaceChildren(...found.map(([id, arabic,, , , , country]) => {
+      const button = element('button', arabic + ' · ' + country);
+      button.onclick = () => {
+        chooseCity(id);
+        status.textContent = 'المدينة المختارة: ' + currentPlace()[0];
+      };
+      return button;
+    }));
+    status.textContent = search.value.trim() && !found.length ? 'لا توجد مدينة مطابقة.' : '';
+  };
+  gps.onclick = () => {
+    if (!navigator.geolocation) {
+      status.textContent = 'خدمة الموقع غير متاحة. ابحث عن مدينتك.';
+      return;
+    }
+    status.textContent = 'جارٍ تحديد الموقع…';
+    navigator.geolocation.getCurrentPosition(({coords}) => {
+      const approximate = nearby(coords.latitude, coords.longitude);
+      gpsPlace = ['موقعي · ' + approximate[0], coords.latitude, coords.longitude,
+        Intl.DateTimeFormat().resolvedOptions().timeZone || approximate[3], approximate[4]];
+      put('zaad-location', gpsPlace);
+      chooseCity('location');
+      status.textContent = 'تُحسب المواقيت بإحداثيات موقعك والمنطقة الزمنية للجهاز.';
+    }, () => { status.textContent = 'تعذّر تحديد الموقع. ابحث عن مدينتك.'; }, {timeout: 12000});
+  };
+  card.append(label, gps, options, status);
+  return card;
+}
+
+function quranReader(route) {
+  const wrap = element('div', null, 'reader');
+  const select = element('select');
+  select.setAttribute('aria-label', 'اختر سورة');
+  const blank = element('option', 'اختر سورة من المصحف');
+  blank.value = '';
+  select.append(blank);
+  for (const surah of surahs) {
+    const option = element('option', surah.n.toLocaleString('ar') + ' · ' + surah.arabic);
+    option.value = String(surah.n);
+    select.append(option);
+  }
+  const [, number, ayah] = /^quran(?:\/(\d+)(?:\/(\d+))?)?$/.exec(route) || [];
+  const source = sourceLink({reference:'النص العثماني · مشروع تنزيل', url:'https://tanzil.net/docs/text_license'});
+  wrap.append(select, source);
+  select.onchange = () => { location.hash = 'quran' + (select.value ? '/' + select.value : ''); };
+  const surah = surahs[Number(number) - 1];
+  if (!surah) return wrap;
+  select.value = String(surah.n);
+  const first = Math.max(1, Math.min(Number(ayah) || 1, surah.verses.length));
+  const start = Math.floor((first - 1) / 24) * 24;
+  const end = Math.min(start + 24, surah.verses.length);
+  const pager = () => {
+    const nav = element('nav', null, 'choices');
+    nav.setAttribute('aria-label','صفحات السورة');
+    if (start) nav.append(sectionLink(['quran/' + surah.n + '/' + (start - 23),'الآيات السابقة','‹']));
+    nav.append(element('span', (start + 1).toLocaleString('ar') + '–' + end.toLocaleString('ar')));
+    if (end < surah.verses.length) nav.append(sectionLink(['quran/' + surah.n + '/' + (end + 1),'الآيات التالية','›']));
+    return nav;
+  };
+  wrap.append(pager(), ...surah.verses.slice(start, end).map((_, index) => entryCard(verseEntry(surah, start + index))), pager());
+  return wrap;
+}
 
 function quiz() {
   const questions = entries.filter(entry => entry.url.match(/^https:\/\/quran\.com\/\d+\/\d+$/));
@@ -186,10 +275,11 @@ function normalize(text) {
 function render() {
   const route = location.hash.slice(1);
   const isSearch = route.startsWith('search=');
-  const page = isSearch ? 'search' : route;
+  const page = isSearch ? 'search' : route.split('/')[0];
   const section = sections.find(([id]) => id === page);
   const otherTitles = new Map([['search','نتائج البحث'], ['saved','المفضلة'], ['about','حول زاد']]);
   const title = section?.[1] ?? otherTitles.get(page);
+  document.body.classList.toggle('inner-page', Boolean(title));
   $('home').hidden = Boolean(title);
   $('view').hidden = !title;
   for (const link of $('nav').children) {
@@ -199,12 +289,15 @@ function render() {
   if (!title) return;
   $('view-title').textContent = title;
   const result = $('results');
-  if (page === 'prayer') result.replaceChildren(prayerCard(), ...entries.filter(entry => entry.section === 'adhan').map(entryCard));
+  if (page === 'prayer') result.replaceChildren(prayerCard(), cityPicker(), reminderPanel(), ...entries.filter(entry => entry.section === 'adhan').map(entryCard));
+  else if (page === 'quran') result.replaceChildren(quranReader(route));
   else if (page === 'quiz') result.replaceChildren(quiz());
   else if (page === 'about') {
     const license = element('a', 'ترخيص Falah وإشعار حقوق المؤلف', 'source');
     license.href = './LICENSE.txt';
-    result.replaceChildren(element('p', 'ZAAD | زاد · v' + ZAAD_VERSION), element('p', 'مجاني وبدون إعلانات.'), license);
+    const data = element('a', 'تراخيص القرآن والبيانات والصوت', 'source');
+    data.href = './DATA-LICENSES.txt';
+    result.replaceChildren(element('p', 'ZAAD | زاد · v' + ZAAD_VERSION), element('p', 'مجاني وبدون إعلانات.'), license, element('br'), data);
   } else {
     let query = '';
     if (isSearch) {
@@ -215,9 +308,10 @@ function render() {
       if (isSearch) return normalize(query) && normalize(entry.title + ' ' + entry.text + ' ' + entry.reference).includes(normalize(query));
       if (page === 'saved') return saved.has(entry.id);
       if (page === 'qa') return entry.title.endsWith('؟');
-      if (page === 'quran') return /^https:\/\/quran\.com\/\d+\/\d+$/.test(entry.url);
       return page === 'more' || entry.section === page;
     });
+    if (isSearch) found.push(...findVerses(query, normalize));
+    if (page === 'saved') found.push(...[...saved].map(verseFromId).filter(Boolean));
     result.replaceChildren(...found.map(entryCard));
     if (!found.length) result.append(element('p', isSearch ? 'لم نجد نتائج مطابقة.' :
       page === 'saved' ? 'المفضلة فارغة.' : 'هذا القسم ينتظر نشر مواد موثقة.'));
@@ -233,8 +327,6 @@ window.addEventListener('hashchange', () => {
   if (!$('view').hidden) $('view-title').focus();
   else window.scrollTo(0, 0);
 });
-render();
-
 const theme = $('theme');
 function setDim(dim) {
   document.body.classList.toggle('dim', dim);
@@ -254,7 +346,8 @@ document.addEventListener('keydown', event => {
   const interactive = [...document.querySelectorAll('a[href]:not(.skip), button:not(:disabled), input, select')]
     .filter(node => node.getClientRects().length);
   if (!interactive.includes(document.activeElement)) {
-    interactive[0]?.focus();
+    const initial = $('view').hidden ? $('tiles').firstElementChild : $('results').querySelector('a, button, select, input');
+    (initial || interactive[0])?.focus();
     event.preventDefault();
     return;
   }
@@ -277,9 +370,105 @@ document.addEventListener('keydown', event => {
   }
   if (candidate) {
     event.preventDefault();
-    candidate.focus();
+    candidate.focus({preventScroll:true});
+    candidate.scrollIntoView({block:'nearest', inline:'nearest'});
   }
 });
 if (location.hostname !== 'appassets.androidplatform.net' && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
+const adhan = new Audio('./adhan.mp3');
+adhan.preload = 'none';
+let reminders = get('zaad-reminders', false);
+let timer;
+function prayerEvents() {
+  const now = Date.now();
+  const [, lat, lng, timezone, method] = currentPlace();
+  const date = dateIn(timezone, new Date(now));
+  const events = [];
+  for (let offset = 0; offset < 7; offset++) {
+    const day = new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset);
+    const times = dayTimes({ lat, lng }, day, method);
+    for (const prayer of SALAH_ORDER) {
+      if (+times[prayer] > now) events.push({ at: +times[prayer], label: PRAYER_AR[prayer] });
+    }
+  }
+  return events;
+}
+
+function scheduleReminders() {
+  clearTimeout(timer);
+  const events = reminders ? prayerEvents() : [];
+  if (window.ZaadNative) {
+    window.ZaadNative.schedule(JSON.stringify(events));
+    return;
+  }
+  if (!events.length) return;
+  const next = events[0];
+  timer = setTimeout(async () => {
+    if (Date.now() - next.at < 120000) {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          const reg = await navigator.serviceWorker?.getRegistration();
+          if (reg) await reg.showNotification('مواقيت الصلاة · زاد', {body: next.label, icon: './icon-192.png'});
+          else new Notification('مواقيت الصلاة · زاد', {body: next.label});
+        } catch { /* Browser notification support varies by platform. */ }
+      }
+      adhan.currentTime = 0;
+      adhan.play().catch(() => {});
+    }
+    scheduleReminders();
+  }, next.at - Date.now());
+}
+
+function reminderPanel() {
+  const card = element('article', null, 'entry');
+  const listen = element('button', 'استمع إلى الأذان');
+  const toggle = element('button');
+  const status = element('p');
+  status.setAttribute('role', 'status');
+  const update = () => {
+    toggle.textContent = reminders ? 'إيقاف التنبيهات' : 'تفعيل تنبيهات الصلاة';
+    toggle.setAttribute('aria-pressed', String(reminders));
+  };
+  listen.onclick = async () => {
+    if (!adhan.paused) {
+      adhan.pause();
+      listen.textContent = 'استمع إلى الأذان';
+      return;
+    }
+    try {
+      adhan.onended = () => { listen.textContent = 'استمع إلى الأذان'; };
+      await adhan.play();
+      listen.textContent = 'إيقاف الصوت';
+    } catch { status.textContent = 'تعذّر تشغيل التسجيل.'; }
+  };
+  toggle.onclick = async () => {
+    reminders = !reminders;
+    put('zaad-reminders', reminders);
+    update();
+    if (reminders && window.ZaadNative) window.ZaadNative.requestNotifications();
+    if (reminders && !window.ZaadNative && 'Notification' in window) {
+      try { await Notification.requestPermission(); } catch { /* Audio remains available. */ }
+    }
+    scheduleReminders();
+    status.textContent = reminders ? 'تم تفعيل جدول التنبيهات.' : 'تم إيقاف التنبيهات.';
+  };
+  update();
+  const note = window.ZaadNative
+    ? 'تُجدول التنبيهات للأيام السبعة المقبلة عند فتح التطبيق. قد يؤخرها نظام Android.'
+    : 'التنبيهات والصوت يتطلبان بقاء الصفحة مفتوحة وإذن المتصفح عند توفره.';
+  card.append(element('h3', 'الأذان والتنبيهات'), listen, toggle, element('p', note), status,
+    sourceLink({reference:'تسجيل Andrewler · CC BY-SA 4.0',url:'https://commons.wikimedia.org/wiki/File:Azan.ogg'}));
+  return card;
+}
+
+render();
+scheduleReminders();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    document.querySelectorAll('.prayers').forEach(updatePrayers);
+    scheduleReminders();
+  }
+});

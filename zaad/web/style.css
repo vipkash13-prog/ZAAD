@@ -56,3 +56,22 @@ body.dim{--bg:#051814;--deep:#020e0c;--panel:#0b2822;--paper:#e5decc}body.dim .h
 @media(max-width:700px){.rail{position:static;width:auto;border-right:0;padding:.3rem .55rem;display:flex;border-bottom:1px solid var(--edge)}.arch,.rail-footer{display:none}.rail nav{display:flex;overflow:auto;gap:.35rem}.rail nav a{white-space:nowrap}.rail nav span{display:none}main{margin-left:0}.hero{min-height:14rem}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.daily{gap:.55rem}.quote p{font-size:1.15rem}}
 @media(max-width:380px){.daily{grid-template-columns:1fr}}
 .choices{display:flex;flex-wrap:wrap;gap:.55rem;margin-bottom:.8rem}.choices button{margin:0}.content button:disabled{opacity:.55;cursor:default}
+.brand img{width:2.7rem;height:2.7rem;object-fit:contain;mix-blend-mode:lighten}
+.inner-page .hero{min-height:auto;background:var(--deep);padding:.65rem 1rem}
+.inner-page .hero .brand,.inner-page .hero h1{display:none}
+.reader select,.entry input{max-width:100%;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:.45rem;padding:.55rem;margin:.6rem}
+.reader nav a,.reader nav span{padding:.5rem .65rem}
+.reader .entry p{font-size:1.55rem}
+body.tv .tile{min-height:6rem}
+body.tv :is(a,button,select,input):focus{outline:.24rem solid #ffe5a7;outline-offset:.13rem;box-shadow:0 0 0 .53rem #147d5f,0 0 1rem #e7c27688}
+body.tv .tile:focus{color:#fff5d8;background:#285a45}
+@media(min-width:1921px){
+  :root{font-size:clamp(23px,1.12vw,42px);--rail:clamp(14rem,13.6vw,16rem)}
+  .hero{background-position:center center}
+}
+@media(max-width:700px){
+  .rail{position:sticky;top:0;background:#082722f5}.hero{background-position:center 44%;padding-inline:.6rem}
+  .tiles .tile{min-height:5rem}.inner-page .hero{padding:.55rem .7rem}
+  .entry button{margin:.55rem .35rem 0}.toolbar{gap:.25rem}.tools{gap:.4rem}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important}}

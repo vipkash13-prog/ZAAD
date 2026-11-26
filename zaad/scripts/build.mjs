@@ -2,15 +2,22 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import { auditedEntries } from './audit.mjs';
+import { loadQuran, quranSource } from './quran.mjs';
 
 const root = new URL('../', import.meta.url);
 const load = async (name) => JSON.parse(await readFile(new URL(`content/${name}.json`, root), 'utf8'));
 const dist = new URL('dist/', root);
 await rm(dist, { recursive: true, force: true });
 const entries = auditedEntries(await load('entries'), await load('sources'), await load('reviews'));
+const quran = await loadQuran();
+const adhan = await readFile(new URL('web/adhan.mp3', root));
+if (createHash('sha256').update(adhan).digest('hex') !== 'd5908fcd0ad6c1390aa9d2cf581af30859e7b7b7e7075c83bba5619ca8b6da9d') {
+  throw new Error('Adhan recording does not match the attributed source export.');
+}
+const tanzilNotice = (await readFile(quranSource, 'utf8')).split('\n').filter(line => line.startsWith('#')).join('\n');
 const version = JSON.parse(await readFile(new URL('package.json', root), 'utf8')).version;
 await mkdir(dist, { recursive: true });
-await cp(new URL('web/', root), dist, { recursive: true, filter: (path) => !path.endsWith('/app.js') });
+await cp(new URL('web/', root), dist, { recursive: true, filter: (path) => !/\/(app|quran|city-picker)\.js$/.test(path) });
 await cp(new URL('../LICENSE', root), new URL('LICENSE.txt', dist));
 await cp(new URL('node_modules/adhan/LICENSE', root), new URL('ADHAN-LICENSE.txt', dist));
 await build({
@@ -18,16 +25,18 @@ await build({
   entryPoints: ['web/app.js'],
   outfile: new URL('app.js', dist).pathname,
   alias: { adhan: new URL('node_modules/adhan/lib/esm/Adhan.js', root).pathname },
-  define: { ZAAD_ENTRIES: JSON.stringify(entries), ZAAD_VERSION: JSON.stringify(version) },
+  define: { ZAAD_ENTRIES: JSON.stringify(entries), ZAAD_VERSION: JSON.stringify(version), ZAAD_QURAN: JSON.stringify(quran) },
+  banner: { js: '/*\n' + tanzilNotice + '\n*/' },
   bundle: true,
   format: 'iife',
   target: ['chrome80', 'safari15'],
   minify: true,
+  charset: 'utf8',
   legalComments: 'eof',
 });
 const worker = new URL('sw.js', dist);
 const hash = createHash('sha256');
-for (const name of ['index.html', 'app.js', 'style.css', 'hero.webp', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']) {
+for (const name of ['index.html', 'app.js', 'style.css', 'hero.webp', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'adhan.mp3', 'DATA-LICENSES.txt']) {
   hash.update(await readFile(new URL(name, dist)));
 }
 await writeFile(worker, (await readFile(worker, 'utf8')).replace('__VERSION__', version + '-' + hash.digest('hex').slice(0, 16)));

@@ -1,0 +1,12 @@
+Quran text: Tanzil Project (Uthmani format, unmodified text).
+Source and terms: https://tanzil.net/docs/text_license
+The full original copyright notice is included in the app and its source.
+
+City coordinates and timezone identifiers: GeoNames, CC BY 4.0.
+Source: https://www.geonames.org/ and https://download.geonames.org/export/dump/
+Data selected from SA.zip and cities15000.zip, names selected from alternate names, coordinates rounded.
+
+Adhan recording: “Azan.ogg” by Andrewler, CC BY-SA 4.0.
+Source: https://commons.wikimedia.org/wiki/File:Azan.ogg
+License: https://creativecommons.org/licenses/by-sa/4.0/
+Transcoded from original Ogg Vorbis to MP3 without editing the audio.
