@@ -12,11 +12,16 @@ fi
 wrangler() { npm exec --yes --package wrangler@4.168.0 -- wrangler "$@"; }
 output="$(wrangler deploy)"
 url="$(grep -Eo 'https://zaad-private-preview\.[a-z0-9-]+\.workers\.dev' <<<"$output" | sort -u)"
-test -n "$url"
+[[ "$url" =~ ^https://zaad-private-preview\.[a-z0-9-]+\.workers\.dev$ ]]
 printf '%s' "$ZAAD_PREVIEW_PASSWORD" | wrangler secret put ZAAD_PREVIEW_PASSWORD
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
+for attempt in {1..12}; do
+  ready="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$url/" || true)"
+  [[ "$ready" != 401 ]] || break
+  sleep 5
+done
 for path in / /index.html /app.js /tafseer.js /sw.js /manifest.webmanifest /adhan.mp3; do
   status="$(curl -sS --retry 4 --max-time 25 -o /dev/null -w '%{http_code}' "$url$path")"
   if [[ "$status" != 401 ]]; then
@@ -24,9 +29,11 @@ for path in / /index.html /app.js /tafseer.js /sw.js /manifest.webmanifest /adha
     exit 1
   fi
 done
-for asset in app.js sw.js manifest.webmanifest; do
+for asset in index.html app.js sw.js manifest.webmanifest; do
+  path="/$asset"
+  [[ "$asset" != index.html ]] || path="/"
   printf 'user = "zaad:%s"\n' "$ZAAD_PREVIEW_PASSWORD" |
-    curl --config - -fsS --retry 4 --max-time 25 -o "$work/$asset" "$url/$asset"
+    curl --config - -fsS --retry 4 --max-time 25 -o "$work/$asset" "$url$path"
   cmp "$work/$asset" "assets/$asset"
 done
 printf '\nPrivate preview verified: %s\n' "$url"

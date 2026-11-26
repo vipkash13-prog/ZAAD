@@ -22,3 +22,15 @@ contains an authorized copy on each tester's device until they clear its site da
 Before distributing the URL, verify that a signed-out request to both `/` and
 `/app.js` receives an authentication challenge and that an authorized browser
 can open the preview and install the PWA.
+
+
+## GitHub Actions
+
+Enable the account's free Workers.dev subdomain in Cloudflare first. Select the
+Edit Cloudflare Workers token template and restrict the token to the target
+account. Set repository secrets named `CLOUDFLARE_ACCOUNT_ID`,
+`CLOUDFLARE_API_TOKEN`, and `ZAAD_PREVIEW_PASSWORD`. Run **ZAAD builds**
+from `alpha-2` with `deploy_private_web` enabled and `sign_android`
+disabled. The workflow checks the HTTPS authentication challenge across all
+preview assets and compares authorized responses to the built files before
+printing the URL.
