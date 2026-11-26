@@ -17,6 +17,11 @@ async function matches(left, right) {
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.protocol !== 'https:') {
+      url.protocol = 'https:';
+      return new Response(null, {status:308, headers:{...privateHeaders, Location:url.href}});
+    }
     const password = env.ZAAD_PREVIEW_PASSWORD;
     if (typeof password !== 'string' || !/^[a-f0-9]{48,}$/.test(password)) {
       return new Response('Private preview is unavailable.', {status:503, headers:privateHeaders});

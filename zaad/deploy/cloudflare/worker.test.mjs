@@ -11,6 +11,10 @@ test('authentication covers the HTML, scripts, service worker, and deep assets',
     assetRequests++;
     return new Response(request.method === 'HEAD' ? null : 'asset');
   }}};
+  const redirect = await worker.fetch(new Request('http://preview.example/app.js'), env);
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get('Location'), 'https://preview.example/app.js');
+  assert.equal(redirect.headers.has('WWW-Authenticate'), false);
   for (const path of ['/', '/index.html', '/app.js', '/sw.js', '/manifest.webmanifest', '/tafseer.js', '/adhan.mp3']) {
     const url = 'https://preview.example' + path;
     const request = new Request(url);
