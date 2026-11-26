@@ -274,7 +274,7 @@ function quranReader(route, mode = 'quran') {
 }
 
 function quiz() {
-  const questions = entries.filter(entry => entry.url.match(/^https:\/\/quran\.com\/\d+\/\d+$/));
+  const questions = entries.filter(entry => /^https:\/\/(?:quran\.com\/\d+\/\d+|tanzil\.net\/#\d+:\d+)$/.test(entry.url));
   const panel = element('article', null, 'entry');
   const prompt = element('h3', 'ما مرجع هذا النص؟');
   const question = element('p');
@@ -368,7 +368,7 @@ function render() {
     const found = entries.filter(entry => {
       if (isSearch) return normalize(query) && normalize(entry.title + ' ' + entry.text + ' ' + entry.reference).includes(normalize(query));
       if (page === 'saved') return saved.has(entry.id);
-      if (page === 'qa') return entry.title.endsWith('؟');
+      if (page === 'qa') return entry.section === 'qa' || entry.title.endsWith('؟');
       return page === 'more' || entry.section === page;
     });
     if (isSearch) found.push(...findVerses(query, normalize));

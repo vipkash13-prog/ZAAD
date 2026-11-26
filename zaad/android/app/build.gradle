@@ -29,7 +29,7 @@ android {
         applicationId 'org.zaad.app'
         minSdk 24
         targetSdk 35
-        versionCode 1000002
+        versionCode 1000003
         versionName '1.0.0-alpha.2'
     }
     signingConfigs {

@@ -79,6 +79,14 @@ jobs:
             apk="app/build/outputs/apk/$flavor/release/app-$flavor-release.apk"
             actual="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
             test "$actual" = "$expected"
+            listing="$(unzip -Z1 "$apk")"
+            if grep -qE '^lib/' <<< "$listing"; then
+              grep -qE '^lib/armeabi-v7a/' <<< "$listing"
+              grep -qE '^lib/arm64-v8a/' <<< "$listing"
+            else
+              printf '%s APK has no native libraries and supports both ARM ABIs.\n' "$flavor"
+            fi
+            printf '%s certificate SHA-256 %s\n' "$flavor" "$actual"
           done
       - uses: actions/upload-artifact@v6
         if: ${{ github.event_name != 'workflow_dispatch' || !inputs.sign_android }}
@@ -115,8 +123,8 @@ jobs:
           if-no-files-found: error
 
   tv-emulator:
-    if: ${{ github.ref_name == 'alpha-2' && !inputs.sign_android }}
-    needs: web
+    if: ${{ github.ref_name == 'alpha-2' }}
+    needs: [web, android]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -142,10 +150,33 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - name: Build alpha.1 with the same CI debug signing identity
+      - name: Build alpha.1 web
         run: |
           npm ci --prefix alpha1/zaad
           npm run build --prefix alpha1/zaad
+      - uses: actions/download-artifact@v7
+        if: ${{ inputs.sign_android }}
+        with:
+          name: zaad-android-signed
+          path: signed-candidates
+      - name: Build signed alpha.1 for upgrade test
+        if: ${{ inputs.sign_android }}
+        env:
+          ZAAD_ANDROID_KEYSTORE_BASE64: ${{ secrets.ZAAD_ANDROID_KEYSTORE_BASE64 }}
+          ZAAD_ANDROID_PASSWORD: ${{ secrets.ZAAD_ANDROID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ZAAD_ANDROID_KEYSTORE_BASE64:?Missing ZAAD_ANDROID_KEYSTORE_BASE64}"
+          : "${ZAAD_ANDROID_PASSWORD:?Missing ZAAD_ANDROID_PASSWORD}"
+          export ZAAD_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/zaad-previous.XXXXXX.p12")"
+          trap 'rm -f "$ZAAD_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ZAAD_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ZAAD_KEYSTORE_PATH"
+          unset ZAAD_ANDROID_KEYSTORE_BASE64
+          gradle --no-daemon -p alpha1/zaad/android assemblePhoneRelease assembleTvRelease
+      - name: Build both versions with the same CI debug signing identity
+        if: ${{ !inputs.sign_android }}
+        run: |
           gradle --no-daemon -p alpha1/zaad/android assembleTvDebug
           gradle --no-daemon -p zaad/android assembleTvDebug
       - name: Configure emulator acceleration
@@ -166,4 +197,7 @@ jobs:
           disable-linux-hw-accel: ${{ steps.acceleration.outputs.disabled }}
           emulator-boot-timeout: 420
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
-          script: node zaad/scripts/tv-check.mjs alpha1/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk
+          script: >-
+            ${{ inputs.sign_android
+              && 'python3 zaad/scripts/signed-upgrade.py alpha1/zaad/android/app/build/outputs/apk signed-candidates'
+              || 'node zaad/scripts/tv-check.mjs alpha1/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk' }}

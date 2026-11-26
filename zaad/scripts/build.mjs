@@ -11,6 +11,15 @@ const dist = new URL('dist/', root);
 await rm(dist, { recursive: true, force: true });
 const entries = auditedEntries(await load('entries'), await load('sources'), await load('reviews'));
 const quran = await loadQuran();
+for (const entry of entries) {
+  const url = new URL(entry.url);
+  if (url.hostname !== 'tanzil.net') continue;
+  const match = /^#([1-9]\d*):([1-9]\d*)$/.exec(url.hash);
+  if (url.pathname !== '/' || url.search || !match ||
+      quran[Number(match[1]) - 1]?.verses[Number(match[2]) - 1] !== entry.text) {
+    throw new Error('Tanzil entry does not match its pinned verse: ' + entry.id);
+  }
+}
 const tafseer = await loadTafseer(quran);
 const reciters = await load('reciters');
 if (reciters.some(record => !/^https:\/\/cdn\.mp3quran\.net\/audio\/[a-z0-9-]+\/r\d+\/$/.test(record.url) ||

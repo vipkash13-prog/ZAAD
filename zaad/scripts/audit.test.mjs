@@ -5,7 +5,7 @@ import { auditedEntries } from './audit.mjs';
 
 const load = name => JSON.parse(readFileSync(new URL(`../content/${name}.json`, import.meta.url)));
 test('source-matched, reviewed entries are published', () => {
-  assert.equal(auditedEntries(load('entries'), load('sources'), load('reviews')).length, 16);
+  assert.equal(auditedEntries(load('entries'), load('sources'), load('reviews')).length, 28);
 });
 test('changed or unreviewed content blocks the build', () => {
   const [entry] = load('entries');

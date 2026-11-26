@@ -80,7 +80,7 @@ try {
   await delay(7500); // WebView batches its Local Storage database writes.
 } finally { page.close(); }
 console.log('Installing alpha.2 with adb install -r:', adb('install','-r',candidate));
-assert.match(adb('shell','dumpsys','package',packageId), /versionCode=1000002\b/);
+assert.match(adb('shell','dumpsys','package',packageId), /versionCode=1000003\b/);
 page = await connect();
 try {
   await ready(page, 'document.body.classList.contains("tv") && document.querySelectorAll(".tile").length === 14');
