@@ -5,6 +5,14 @@ const privateHeaders = {
   'X-Robots-Tag': 'noindex, nofollow, noarchive',
 };
 
+export function previewAuthorization(password) {
+  if (typeof password !== 'string') return null;
+  const value = password.replace(/[\r\n]+$/, '');
+  const bytes = encoder.encode(value);
+  if ([...value].length < 12 || bytes.length > 128 || /[\x00-\x1f\x7f]/.test(value)) return null;
+  return 'Basic ' + btoa(String.fromCharCode(...encoder.encode('zaad:' + value)));
+}
+
 async function matches(left, right) {
   const hashes = await Promise.all([left, right].map(value =>
     crypto.subtle.digest('SHA-256', encoder.encode(value))
@@ -22,16 +30,16 @@ export default {
       url.protocol = 'https:';
       return new Response(null, {status:308, headers:{...privateHeaders, Location:url.href}});
     }
-    const password = env.ZAAD_PREVIEW_PASSWORD;
-    if (typeof password !== 'string' || !/^[a-f0-9]{48,128}$/.test(password)) {
+    const expected = previewAuthorization(env.ZAAD_PREVIEW_PASSWORD);
+    if (!expected) {
       return new Response('Private preview is unavailable.', {status:503, headers:privateHeaders});
     }
     const authorization = request.headers.get('Authorization') || '';
     const credentials = /^Basic ([A-Za-z0-9+/]{1,256}={0,2})$/i.exec(authorization);
-    if (!credentials || !(await matches(credentials[1], btoa('zaad:' + password)))) {
+    if (!credentials || !(await matches(credentials[1], expected.slice(6)))) {
       return new Response('Sign in to the private ZAAD preview.', {
         status:401,
-        headers:{...privateHeaders, 'WWW-Authenticate':'Basic realm="ZAAD private preview"'},
+        headers:{...privateHeaders, 'WWW-Authenticate':'Basic realm="ZAAD private preview", charset="UTF-8"'},
       });
     }
     if (!['GET', 'HEAD'].includes(request.method)) {

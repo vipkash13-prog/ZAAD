@@ -4,10 +4,16 @@ umask 077
 : "${CLOUDFLARE_ACCOUNT_ID:?Missing GitHub Secret CLOUDFLARE_ACCOUNT_ID}"
 : "${CLOUDFLARE_API_TOKEN:?Missing GitHub Secret CLOUDFLARE_API_TOKEN}"
 : "${ZAAD_PREVIEW_PASSWORD:?Missing GitHub Secret ZAAD_PREVIEW_PASSWORD}"
-if [[ ! "$ZAAD_PREVIEW_PASSWORD" =~ ^[a-f0-9]{48,128}$ ]]; then
-  echo 'ZAAD_PREVIEW_PASSWORD must be 48 to 128 lowercase hexadecimal characters.' >&2
+if ! auth_header="$(node --input-type=module -e '
+  import {previewAuthorization} from "./worker.mjs";
+  const authorization = previewAuthorization(process.env.ZAAD_PREVIEW_PASSWORD);
+  if (!authorization) process.exit(1);
+  process.stdout.write(authorization);
+')"; then
+  echo 'ZAAD_PREVIEW_PASSWORD must have at least 12 characters and at most 128 UTF-8 bytes, with no control characters.' >&2
   exit 1
 fi
+
 
 wrangler() { npm exec --yes --package wrangler@4.168.0 -- wrangler "$@"; }
 output="$(wrangler deploy)"
@@ -32,7 +38,7 @@ done
 for asset in index.html app.js sw.js manifest.webmanifest; do
   path="/$asset"
   [[ "$asset" != index.html ]] || path="/"
-  printf 'user = "zaad:%s"\n' "$ZAAD_PREVIEW_PASSWORD" |
+  printf 'header = "Authorization: %s"\n' "$auth_header" |
     curl --config - -fsS --retry 4 --max-time 25 -o "$work/$asset" "$url$path"
   cmp "$work/$asset" "assets/$asset"
 done

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import worker from './worker.mjs';
+import worker, {previewAuthorization} from './worker.mjs';
 
 test('authentication covers the HTML, scripts, service worker, and deep assets', async () => {
   const password = 'a'.repeat(48);
@@ -32,4 +32,12 @@ test('authentication covers the HTML, scripts, service worker, and deep assets',
   assert.equal((await worker.fetch(new Request('https://preview.example/sw.js', {method:'POST', headers:{Authorization:auth}}), env)).status, 405);
   assert.equal((await worker.fetch(new Request('https://preview.example/sw.js', {method:'HEAD', headers:{Authorization:auth}}), env)).status, 200);
   assert.equal(assetRequests, 2);
+});
+
+test('accepts strong non-hex passwords and tolerates copied line endings', () => {
+  const password = 'Example-عربي:!42';
+  const encoded = Buffer.from('zaad:' + password).toString('base64');
+  assert.equal(previewAuthorization(password + '\r\n'), 'Basic ' + encoded);
+  assert.equal(previewAuthorization('short'), null);
+  assert.equal(previewAuthorization('long-password\nwith-break'), null);
 });
