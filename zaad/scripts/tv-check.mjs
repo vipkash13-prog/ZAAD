@@ -68,7 +68,11 @@ let page = await connect();
 try {
   await ready(page, 'document.querySelectorAll(".tile").length === 14');
   console.log('alpha.1 home rendered');
-  await page.eval('localStorage.setItem("zaad-saved", JSON.stringify(["ease"]))');
+  await page.eval('location.hash = "#quran"');
+  await ready(page, 'Boolean(document.querySelector("#results article button"))');
+  await page.eval('document.querySelector("#results article button").click()');
+  assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), ['ease']);
+  await delay(7500); // WebView batches its Local Storage database writes.
 } finally { page.close(); }
 console.log('Installing alpha.2 with adb install -r:', adb('install','-r',candidate));
 assert.match(adb('shell','dumpsys','package',packageId), /versionCode=1000002\b/);
