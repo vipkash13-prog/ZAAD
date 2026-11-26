@@ -23,7 +23,7 @@ export default {
       return new Response(null, {status:308, headers:{...privateHeaders, Location:url.href}});
     }
     const password = env.ZAAD_PREVIEW_PASSWORD;
-    if (typeof password !== 'string' || !/^[a-f0-9]{48,}$/.test(password)) {
+    if (typeof password !== 'string' || !/^[a-f0-9]{48,128}$/.test(password)) {
       return new Response('Private preview is unavailable.', {status:503, headers:privateHeaders});
     }
     const authorization = request.headers.get('Authorization') || '';

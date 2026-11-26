@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      deploy_private_web:
+        description: Deploy the password-protected Cloudflare Web preview
+        type: boolean
+        default: false
       sign_android:
         description: Build release APKs with the ZAAD production certificate
         type: boolean
@@ -34,6 +38,7 @@ jobs:
           if-no-files-found: error
 
   android:
+    if: ${{ !inputs.deploy_private_web }}
     needs: web
     runs-on: ubuntu-latest
     steps:
@@ -101,6 +106,7 @@ jobs:
           if-no-files-found: error
 
   ios:
+    if: ${{ !inputs.deploy_private_web }}
     needs: web
     runs-on: macos-15
     steps:
@@ -123,7 +129,7 @@ jobs:
           if-no-files-found: error
 
   tv-emulator:
-    if: ${{ github.ref_name == 'alpha-2' }}
+    if: ${{ github.ref_name == 'alpha-2' && !inputs.deploy_private_web }}
     needs: [web, android]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -203,3 +209,27 @@ jobs:
             ${{ inputs.sign_android
               && 'python3 zaad/scripts/signed-upgrade.py alpha1/zaad/android/app/build/outputs/apk signed-candidates "$RUNNER_TEMP/zaad-upgrade-probe.apk"'
               || 'node zaad/scripts/tv-check.mjs alpha1/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk' }}
+
+
+  private-web:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'alpha-2' && inputs.deploy_private_web && !inputs.sign_android }}
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node --test zaad/deploy/cloudflare/worker.test.mjs
+      - uses: actions/download-artifact@v7
+        with:
+          name: zaad-web
+          path: zaad/deploy/cloudflare/assets
+      - name: Deploy and verify private HTTPS preview
+        working-directory: zaad/deploy/cloudflare
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZAAD_PREVIEW_PASSWORD: ${{ secrets.ZAAD_PREVIEW_PASSWORD }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: bash deploy.sh
