@@ -8,7 +8,7 @@ const [baseline, candidate] = process.argv.slice(2);
 if (!baseline || !candidate) throw new Error('Usage: node tv-check.mjs <alpha.1 APK> <alpha.2 APK>');
 
 async function connect() {
-  adb('shell','am','start','-n',packageId + '/.MainActivity');
+  adb('shell','am','start','-W','-n',packageId + '/.MainActivity');
   for (let attempt = 0; attempt < 35; attempt++) {
     try {
       const pid = adb('shell','pidof',packageId).split(' ')[0];
@@ -22,11 +22,14 @@ async function connect() {
         socket.addEventListener('error', reject, {once:true});
       });
       let sequence = 0;
-      return {
+      const client = {
         close:() => socket.close(),
         eval: expression => new Promise((resolve, reject) => {
           const id = ++sequence;
-          const timeout = setTimeout(() => reject(new Error('CDP evaluation timed out')), 5000);
+          const timeout = setTimeout(() => {
+            socket.removeEventListener('message', listener);
+            reject(new Error('CDP evaluation timed out: ' + expression));
+          }, 12000);
           const listener = event => {
             const result = JSON.parse(event.data);
             if (result.id !== id) return;
@@ -39,7 +42,15 @@ async function connect() {
           socket.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true}}));
         }),
       };
-    } catch { await delay(1500); }
+      try {
+        await client.eval('1');
+        return client;
+      } catch (error) {
+        client.close();
+        if (attempt % 5 === 0) console.log(error.message);
+      }
+    } catch { /* The renderer may still be starting. */ }
+    await delay(1500);
   }
   throw new Error('Android TV WebView did not expose its debug target.');
 }
@@ -52,17 +63,19 @@ async function ready(page, condition) {
   throw new Error('WebView condition timed out: ' + condition);
 }
 assert.match(adb('shell','pm','list','features'), /android.software.leanback/);
-adb('install', baseline);
+console.log('Installing alpha.1 TV build:', adb('install', baseline));
 let page = await connect();
 try {
   await ready(page, 'document.querySelectorAll(".tile").length === 14');
+  console.log('alpha.1 home rendered');
   await page.eval('localStorage.setItem("zaad-saved", JSON.stringify(["ease"]))');
 } finally { page.close(); }
-adb('install','-r',candidate);
+console.log('Installing alpha.2 with adb install -r:', adb('install','-r',candidate));
 assert.match(adb('shell','dumpsys','package',packageId), /versionCode=1000002\b/);
 page = await connect();
 try {
   await ready(page, 'document.body.classList.contains("tv") && document.querySelectorAll(".tile").length === 14');
+  console.log('alpha.2 TV home rendered');
   assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), ['ease']);
   await page.eval('document.activeElement.blur()');
   adb('shell','input','keyevent','KEYCODE_DPAD_RIGHT');

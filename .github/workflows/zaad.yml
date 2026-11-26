@@ -165,5 +165,5 @@ jobs:
           arch: x86
           disable-linux-hw-accel: ${{ steps.acceleration.outputs.disabled }}
           emulator-boot-timeout: 420
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
           script: node zaad/scripts/tv-check.mjs alpha1/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk
