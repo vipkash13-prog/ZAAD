@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.zaad.upgradeprobe">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+    <application android:hasCode="true"/>
+    <instrumentation android:name=".UpgradeProbe" android:targetPackage="org.zaad.app"/>
+</manifest>
