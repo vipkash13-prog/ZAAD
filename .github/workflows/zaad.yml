@@ -193,8 +193,8 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: android-tv
-          arch: x86
+          target: ${{ inputs.sign_android && 'google_apis' || 'android-tv' }}
+          arch: ${{ inputs.sign_android && 'x86_64' || 'x86' }}
           disable-linux-hw-accel: ${{ steps.acceleration.outputs.disabled }}
           emulator-boot-timeout: 420
           ram-size: 3072M
