@@ -1,0 +1,106 @@
+name: ZAAD builds
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      sign_android:
+        description: Build release APKs with the ZAAD production certificate
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: zaad/package-lock.json
+      - run: npm ci --prefix zaad
+      - run: npm test --prefix zaad
+      - run: npm run build --prefix zaad
+      - uses: actions/upload-artifact@v6
+        with:
+          name: zaad-web
+          path: zaad/dist
+          if-no-files-found: error
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: zaad-web
+          path: zaad/dist
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.10.2'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build test APKs
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.sign_android }}
+        working-directory: zaad/android
+        run: gradle --no-daemon assemblePhoneDebug assembleTvDebug
+      - name: Build and verify signed APKs
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_android }}
+        working-directory: zaad/android
+        env:
+          ZAAD_ANDROID_KEYSTORE_BASE64: ${{ secrets.ZAAD_ANDROID_KEYSTORE_BASE64 }}
+          ZAAD_ANDROID_PASSWORD: ${{ secrets.ZAAD_ANDROID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ZAAD_ANDROID_KEYSTORE_BASE64:?Missing ZAAD_ANDROID_KEYSTORE_BASE64}"
+          : "${ZAAD_ANDROID_PASSWORD:?Missing ZAAD_ANDROID_PASSWORD}"
+          ZAAD_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/zaad-release.XXXXXX.p12")"
+          export ZAAD_KEYSTORE_PATH
+          trap 'rm -f "$ZAAD_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ZAAD_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ZAAD_KEYSTORE_PATH"
+          unset ZAAD_ANDROID_KEYSTORE_BASE64
+          gradle --no-daemon assemblePhoneRelease assembleTvRelease
+          expected="$(openssl x509 -in release-cert.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          for flavor in phone tv; do
+            apk="app/build/outputs/apk/$flavor/release/app-$flavor-release.apk"
+            actual="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+            test "$actual" = "$expected"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: zaad-android-${{ inputs.sign_android && 'signed' || 'debug' }}
+          path: zaad/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+  ios:
+    needs: web
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: zaad-web
+          path: zaad/dist
+      - run: brew install xcodegen
+      - name: Build iOS Simulator app
+        working-directory: zaad/ios
+        run: |
+          xcodegen generate
+          xcodebuild -project ZAAD.xcodeproj -scheme ZAAD -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/ZAAD.app build/ZAAD-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: zaad-ios-simulator
+          path: zaad/ios/build/ZAAD-iOS-Simulator.zip
+          if-no-files-found: error

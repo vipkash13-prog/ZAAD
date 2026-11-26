@@ -1,0 +1,22 @@
+name: ZAAD
+options:
+  deploymentTarget:
+    iOS: '16.0'
+targets:
+  ZAAD:
+    type: application
+    platform: iOS
+    sources:
+      - ZAAD
+      - path: ../dist
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.zaad.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 'ZAAD | زاد'
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        MARKETING_VERSION: 1.0.0
+        CURRENT_PROJECT_VERSION: 1000001

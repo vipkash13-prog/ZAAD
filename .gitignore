@@ -69,3 +69,14 @@ ayahFinderWorkflow.md
 
 prayer-times-ux.md
 timePrayerBug.md
+/zaad/dist/
+/zaad/node_modules/
+/zaad/android/.gradle/
+/zaad/android/**/build/
+/zaad/ios/build/
+/zaad/ios/*.xcodeproj/
+*.jks
+*.keystore
+*.p12
+
+!zaad/android/release-cert.pem

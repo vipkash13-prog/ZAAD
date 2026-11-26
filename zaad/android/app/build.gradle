@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+}
+
+def signingPath = providers.environmentVariable('ZAAD_KEYSTORE_PATH').orNull
+def signingPassword = providers.environmentVariable('ZAAD_ANDROID_PASSWORD').orNull
+if ((signingPath == null) != (signingPassword == null)) {
+    throw new GradleException('Both Android signing variables are required together.')
+}
+def stageWeb = tasks.register('stageWeb', Sync) {
+    from '../../dist'
+    into layout.buildDirectory.dir('generated/zaad-assets')
+    doFirst {
+        if (!file('../../dist/index.html').isFile()) {
+            throw new GradleException('Build the ZAAD website before assembling Android.')
+        }
+    }
+}
+
+android {
+    namespace 'org.zaad.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.zaad.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 1000001
+        versionName '1.0.0-alpha.1'
+    }
+    signingConfigs {
+        if (signingPath != null) {
+            release {
+                storeFile file(signingPath)
+                storeType 'PKCS12'
+                storePassword signingPassword
+                keyAlias 'zaad-release'
+                keyPassword signingPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingPath != null) signingConfig signingConfigs.release
+        }
+    }
+    flavorDimensions += 'formFactor'
+    productFlavors {
+        phone { dimension 'formFactor' }
+        tv { dimension 'formFactor' }
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/zaad-assets')
+}
+tasks.named('preBuild').configure { dependsOn stageWeb }
