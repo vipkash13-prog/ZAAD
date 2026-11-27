@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const approvedHosts = new Set(['quran.com', 'sunnah.com']);
+const approvedHosts = new Set(['quran.com', 'sunnah.com', 'tanzil.net']);
 const normal = (text) => text.normalize('NFC').replace(/\s+/gu, ' ').trim();
 
 export function reviewDigest(entry, source) {

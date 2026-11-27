@@ -1,0 +1,146 @@
+{
+ "categories": {
+  "aq": "العقيدة",
+  "fq": "الفقه والعبادات",
+  "sr": "السيرة النبوية",
+  "nb": "قصص الأنبياء",
+  "sh": "الصحابة",
+  "hd": "الحديث الشريف",
+  "qr": "القرآن وعلومه",
+  "ak": "الأخلاق والآداب",
+  "tr": "التاريخ الإسلامي",
+  "dk": "الأذكار والأدعية"
+ },
+ "counts": {
+  "quiz": 2040,
+  "qa": 1174,
+  "hisn": 132
+ },
+ "quizBySource": {
+  "tz-": 569,
+  "hisn-": 209,
+  "mmlu-": 571,
+  "kitab-": 691
+ },
+ "hadith": [
+  {
+   "key": "bukhari",
+   "title": "صحيح البخاري",
+   "author": "الإمام محمد بن إسماعيل البخاري",
+   "count": 7580,
+   "books": 98,
+   "sha256": "265daf39bc5715c4a6207e26ff41b04802ed1a1d3c9046cf79ffa1df901777fb"
+  },
+  {
+   "key": "muslim",
+   "title": "صحيح مسلم",
+   "author": "الإمام مسلم بن الحجاج النيسابوري",
+   "count": 7360,
+   "books": 57,
+   "sha256": "b127b53eb8d0180d5fc2b9a05c07b495eb6aaf7a15007f5505e281136ba99f5f"
+  },
+  {
+   "key": "abudawud",
+   "title": "سنن أبي داود",
+   "author": "الإمام أبو داود السجستاني",
+   "count": 5272,
+   "books": 43,
+   "sha256": "51e3ae2eccef437b6ae2d2b743a0c6b102b4e75987283e3ad68ca8eb117ac607"
+  },
+  {
+   "key": "tirmidhi",
+   "title": "جامع الترمذي",
+   "author": "الإمام أبو عيسى الترمذي",
+   "count": 3924,
+   "books": 49,
+   "sha256": "003d176c27caf416c6cb4b48893f333d01a4b0ba98d5f2abe9daea553ac30a66"
+  },
+  {
+   "key": "nasai",
+   "title": "سنن النسائي",
+   "author": "الإمام أحمد بن شعيب النسائي",
+   "count": 5679,
+   "books": 51,
+   "sha256": "be3237d5d632d02f3eff53b0ce28c7044595e1db5e3f8242ad9c34432c0f1894"
+  },
+  {
+   "key": "ibnmajah",
+   "title": "سنن ابن ماجه",
+   "author": "الإمام محمد بن يزيد ابن ماجه",
+   "count": 4338,
+   "books": 38,
+   "sha256": "c93cd8073ead9500e6d4596c8a80c1db3fa05f9207cbda2d6a34dd757eae8909"
+  },
+  {
+   "key": "malik",
+   "title": "موطأ الإمام مالك",
+   "author": "الإمام مالك بن أنس",
+   "count": 1829,
+   "books": 61,
+   "sha256": "3aa7922e6c44b27f9cc5fefdeffcff2183a378b731b9513030b18ff1bb78eca9"
+  },
+  {
+   "key": "nawawi",
+   "title": "الأربعون النووية",
+   "author": "الإمام يحيى بن شرف النووي",
+   "count": 42,
+   "books": 1,
+   "sha256": "f9ea1d7c4a2f92903703467b3db64feb3e43ae8f46a1f46ff2c37d77d3d90426"
+  },
+  {
+   "key": "qudsi",
+   "title": "الأحاديث القدسية الأربعون",
+   "author": "",
+   "count": 40,
+   "books": 1,
+   "sha256": "2c94fb252e0d8838e17d41688d0c0ceac96d3d78db9158e3548ffd59e851604c"
+  },
+  {
+   "key": "dehlawi",
+   "title": "الأربعون للدهلوي",
+   "author": "الشيخ ولي الله الدهلوي",
+   "count": 40,
+   "books": 1,
+   "sha256": "3e3923ac752b3a43fc5fe67fdc9343294cbc2eec3c024bfc9732eb8f6d829676"
+  }
+ ],
+ "books": [
+  {
+   "key": "prophets",
+   "title": "قصص الأنبياء من البداية والنهاية",
+   "author": "الحافظ ابن كثير (ت ٧٧٤هـ)",
+   "chapters": 91,
+   "url": "https://github.com/OpenITI/0775AH/tree/master/data/0774IbnKathir/0774IbnKathir.Bidaya",
+   "sha256": "6eb656a893816e55b036e915b0a414081a8435921bde021e9360ff9fe4775c8f"
+  },
+  {
+   "key": "seerah",
+   "title": "السيرة النبوية",
+   "author": "ابن هشام (ت ٢١٣هـ)",
+   "chapters": 2165,
+   "url": "https://github.com/OpenITI/0225AH/tree/master/data/0213IbnHisham/0213IbnHisham.SiraNabawiyya",
+   "sha256": "efcb812b598a3b707955cdb753644fc84a0fc96698ab6304e068e48206941c96"
+  },
+  {
+   "key": "shamail",
+   "title": "الشمائل المحمدية",
+   "author": "الإمام الترمذي (ت ٢٧٩هـ)",
+   "chapters": 183,
+   "url": "https://github.com/OpenITI/0300AH/tree/master/data/0279Tirmidhi/0279Tirmidhi.ShamailMuhammadiyya",
+   "sha256": "fddd101277e7bedbb5da54cad541cf3824c2f879c31648801607a8097afd2eaf"
+  },
+  {
+   "key": "companions",
+   "title": "الاستيعاب في معرفة الأصحاب",
+   "author": "ابن عبد البر (ت ٤٦٣هـ)",
+   "chapters": 3444,
+   "url": "https://github.com/OpenITI/0475AH/tree/master/data/0463IbnCabdBarr/0463IbnCabdBarr.IsticabFiMacrifatAshab",
+   "sha256": "91f7507ab07112e8cd451ce99bb973852ca0dbccd5e8a6fc688d858027fb8800"
+  }
+ ],
+ "sha256": {
+  "quiz": "17c7564c2dbd8cc3ee95bcc35198b8a3a2a66e59201ea1f08f4149aaa7802105",
+  "qa": "5418da5b4f9568188b5b635f7ff36a85af3dd8379ba6cf83c6b9a97ab7b94f38",
+  "hisn": "1ee922e2186fee555069dae62d488fe7cd656782cb8adbbc45687157a0daddee"
+ }
+}

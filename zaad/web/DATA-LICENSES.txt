@@ -1,0 +1,26 @@
+Quran text: Tanzil Project (Uthmani format, unmodified text).
+Source and terms: https://tanzil.net/docs/text_license
+The full original copyright notice is included in the app and its source.
+
+City coordinates and timezone identifiers: GeoNames, CC BY 4.0.
+Source: https://www.geonames.org/ and https://download.geonames.org/export/dump/
+Data selected from SA.zip and cities15000.zip, names selected from alternate names, coordinates rounded.
+
+Adhan recording: “Azan.ogg” by Andrewler, CC BY-SA 4.0.
+Source: https://commons.wikimedia.org/wiki/File:Azan.ogg
+License: https://creativecommons.org/licenses/by-sa/4.0/
+Transcoded from original Ogg Vorbis to MP3 without editing the audio.
+
+Tafseer al-Moyassar, edition 1.0.1, published by King Fahd Glorious Qur'an Printing Complex.
+Source: https://quranenc.com/ar/browse/arabic_moyassar/
+Texts and footnotes preserved without edits. See QuranEnc's terms and policies on the source page.
+
+Online recitations use MP3Quran's published Hafs catalog.
+Catalog: https://www.mp3quran.net/ar/api
+Permission: https://apiquran.mp3quran.net/eng/contact-us
+
+Hadith collections (Arabic): fawazahmed0/hadith-api, revision df57907be35291c91ad6a6691180e22ca9920784, The Unlicense. https://github.com/fawazahmed0/hadith-api
+Quiz exam items: MBZUAI ArabicMMLU (Islamic Studies), CC BY-NC-SA 4.0, reviewed subset; ZAAD's derived quiz bank is shared under the same license. https://huggingface.co/datasets/MBZUAI/ArabicMMLU
+Hisnul Muslim: Sa'id ibn Ali ibn Wahf al-Qahtani, text from hisnmuslim.com, distributed free of charge as the author permits. https://www.hisnmuslim.com
+Surah metadata: Tanzil Project quran-data.xml, CC BY 3.0. https://tanzil.net
+Al-Bidaya wa al-Nihaya (prophets section, Ibn Kathir), al-Sira al-Nabawiyya (Ibn Hisham), al-Shamail al-Muhammadiyya (al-Tirmidhi), al-Isti'ab (Ibn Abd al-Barr): OpenITI corpus, CC BY-NC-SA 4.0. https://github.com/OpenITI

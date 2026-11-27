@@ -17,6 +17,11 @@ def stageWeb = tasks.register('stageWeb', Sync) {
     }
 }
 
+def stageAdhan = tasks.register('stageAdhan', Sync) {
+    from '../../dist/adhan.mp3'
+    into layout.buildDirectory.dir('generated/zaad-res/raw')
+}
+
 android {
     namespace 'org.zaad.app'
     compileSdk 35
@@ -24,8 +29,8 @@ android {
         applicationId 'org.zaad.app'
         minSdk 24
         targetSdk 35
-        versionCode 1000001
-        versionName '1.0.0-alpha.1'
+        versionCode 1000005
+        versionName '1.1.0'
     }
     signingConfigs {
         if (signingPath != null) {
@@ -48,6 +53,7 @@ android {
         phone { dimension 'formFactor' }
         tv { dimension 'formFactor' }
     }
+    sourceSets.main.res.srcDir layout.buildDirectory.dir('generated/zaad-res')
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/zaad-assets')
 }
-tasks.named('preBuild').configure { dependsOn stageWeb }
+tasks.named('preBuild').configure { dependsOn stageWeb, stageAdhan }
