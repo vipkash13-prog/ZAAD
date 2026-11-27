@@ -46,6 +46,7 @@ try {
   await page.getByRole('button',{name:'إضافة إلى المفضلة'}).first().click();
   await page.getByRole('link',{name:'المفضلة',exact:true}).last().click();
   await page.waitForURL('**/#saved');
+  await page.getByRole('heading', {name:'المفضلة'}).waitFor();
   assert.equal(await page.locator('#results .entry').count(), 1);
   await page.reload();
   assert.equal(await page.locator('#results .entry').count(), 1);
@@ -57,6 +58,7 @@ try {
   await page.goto(base + '#quiz');
   await page.locator('#results .choices button').first().click();
   await page.getByRole('button',{name:'السؤال التالي'}).click();
+  assert.match(await page.locator('#result-count').innerText(), /(?:٢٬٠٠٠|2,000)/);
   const rounds = page.getByLabel('جولة المسابقة');
   assert.equal(await rounds.locator('option').count(), 101);
   await rounds.selectOption('1980');
@@ -65,8 +67,23 @@ try {
   await page.getByRole('link', {name:'أسئلة قراءة القرآن'}).click();
   await page.getByRole('heading', {name:'أسئلة قراءة القرآن'}).waitFor();
   assert.equal(await page.locator('#results .entry').count(), 30);
+  assert.match(await page.locator('#result-count').innerText(), /(?:١٬٠٠٠|1,000)/);
+  await page.locator('.tafseer summary').first().click();
+  await page.getByText(/مجمع الملك فهد.*1.0.1/).first().waitFor();
   await page.getByRole('link', {name:'الصفحة التالية'}).click();
   await page.waitForURL('**/#reading/2');
+  const readingTitles = await page.evaluate(async () => {
+    const titles = [];
+    for (let number = 1; number <= 34; number++) {
+      const rendered = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
+      location.hash = 'reading/' + number;
+      await rendered;
+      titles.push(...Array.from(document.querySelectorAll('#results .entry h3'), heading => heading.textContent));
+    }
+    return titles;
+  });
+  assert.equal(readingTitles.length, 1000);
+  assert.equal(new Set(readingTitles).size, 1000);
   await page.goto(base + '#more');
   await page.locator('#results').getByRole('link', {name:'الصحابة'}).click();
   await page.getByRole('heading', {name:'الصحابة'}).waitFor();

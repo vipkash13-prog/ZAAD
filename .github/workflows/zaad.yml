@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   web:
-    if: ${{ !inputs.verify_private_web && !inputs.deploy_private_web }}
+    if: ${{ !inputs.verify_private_web && !inputs.deploy_private_web && !inputs.sign_android }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -43,15 +43,28 @@ jobs:
           if-no-files-found: error
 
   android:
-    if: ${{ !inputs.deploy_private_web }}
+    if: ${{ !cancelled() && !inputs.deploy_private_web && !inputs.verify_private_web && (needs.web.result == 'success' || inputs.sign_android) }}
     needs: web
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
+        if: ${{ !inputs.sign_android }}
         with:
           name: zaad-web
           path: zaad/dist
+      - uses: actions/setup-node@v6
+        if: ${{ inputs.sign_android }}
+        with:
+          node-version: 24
+      - name: Build and test bundled content for signed Android packages
+        if: ${{ inputs.sign_android }}
+        run: |
+          npm ci --prefix zaad
+          npm test --prefix zaad
+          npm run build --prefix zaad
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -98,13 +111,31 @@ jobs:
             fi
             printf '%s certificate SHA-256 %s\n' "$flavor" "$actual"
           done
+      - name: Upload signed Android packages to the v1.0.0 release
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'alpha-2' && inputs.sign_android }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view v1.0.0 --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/zaad-release"
+          for flavor in tv phone; do
+            name=ZAAD-TV.apk
+            [[ "$flavor" != phone ]] || name=ZAAD-Mobile.apk
+            apk="zaad/android/app/build/outputs/apk/$flavor/release/app-$flavor-release.apk"
+            badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")"
+            grep -q "^package: name='org.zaad.app' versionCode='1000004' versionName='1.0.0'" <<< "$badging"
+            cp "$apk" "$RUNNER_TEMP/zaad-release/$name"
+          done
+          gh release upload v1.0.0 "$RUNNER_TEMP/zaad-release/ZAAD-TV.apk" "$RUNNER_TEMP/zaad-release/ZAAD-Mobile.apk"
       - uses: actions/upload-artifact@v6
-        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.sign_android }}
+        if: ${{ !inputs.sign_android }}
         with:
           name: zaad-android-debug
           path: zaad/android/app/build/outputs/apk/**/debug/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
+        if: ${{ !inputs.sign_android || github.ref_name != 'alpha-2' }}
         with:
           name: zaad-android-${{ inputs.sign_android && 'signed' || 'unsigned' }}
           path: zaad/android/app/build/outputs/apk/**/release/*.apk
