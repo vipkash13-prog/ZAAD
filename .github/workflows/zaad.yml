@@ -71,9 +71,7 @@ jobs:
           gradle --no-daemon -p baseline/zaad/android assembleTvDebug
           gradle --no-daemon -p zaad/android assembleTvDebug
       - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+        run: sudo chmod a+rw /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -81,7 +79,7 @@ jobs:
           arch: x86
           emulator-boot-timeout: 600
           ram-size: 3072M
-          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
           script: node zaad/scripts/tv-check.mjs baseline/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk
 
   prepare-release:
@@ -167,9 +165,7 @@ jobs:
           gh release download "$PREVIOUS_TAG" --dir "$RUNNER_TEMP/previous" --pattern 'ZAAD-*.apk'
       - name: Enable KVM
         if: ${{ inputs.publish }}
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+        run: sudo chmod a+rw /dev/kvm
       - name: Update v1.0.0 in place on an emulator (same signature, data kept)
         if: ${{ inputs.publish }}
         uses: reactivecircus/android-emulator-runner@v2
@@ -178,7 +174,7 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
           script: bash zaad/scripts/upgrade-check.sh "$RUNNER_TEMP/previous" "$RUNNER_TEMP/out"
       - name: Upload signed APKs to the draft release
         if: ${{ inputs.publish }}
