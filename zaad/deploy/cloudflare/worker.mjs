@@ -1,7 +1,10 @@
+// The site is public: search engines may index it and browsers revalidate on every visit.
 const responseHeaders = {
-  'Cache-Control': 'private, no-store',
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  'Cache-Control': 'public, max-age=0, must-revalidate',
 };
+const ORIGIN = 'https://zaad-private-preview.vipkash13.workers.dev';
+const ROBOTS = 'User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + ORIGIN + '/sitemap.xml\n';
+const SITEMAP = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + ORIGIN + '/</loc></url></urlset>\n';
 
 const publicPaths = new Set([
   '/', '/index.html', '/app.js', '/style.css', '/hero.webp', '/icon-192.png',
@@ -81,6 +84,8 @@ export default {
     }
     const path = url.pathname;
     if (path === '/api/report') return handleReport(request, env);
+    if (path === '/robots.txt') return new Response(ROBOTS, {headers:{...responseHeaders, 'Content-Type':'text/plain; charset=utf-8'}});
+    if (path === '/sitemap.xml') return new Response(SITEMAP, {headers:{...responseHeaders, 'Content-Type':'application/xml; charset=utf-8'}});
     const download = downloads.get(path);
     if (!download && !publicPaths.has(path) && !/^\/data\/[a-z0-9-]+\.json$/.test(path)) {
       return new Response('Not found.', {status:404, headers:responseHeaders});
@@ -99,6 +104,7 @@ export default {
       outputHeaders.set('Content-Disposition', 'attachment; filename="' + filename + '"');
       outputHeaders.set('Content-Type', type);
       outputHeaders.set('X-Content-Type-Options', 'nosniff');
+      outputHeaders.set('Cache-Control', 'no-store');
     }
     return new Response(response.body, {status:response.status, statusText:response.statusText, headers:outputHeaders});
   },

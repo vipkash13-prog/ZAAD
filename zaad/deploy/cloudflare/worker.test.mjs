@@ -85,3 +85,15 @@ test('error reports are validated, rate limited and relayed to the project inbox
   const routed = await worker.fetch(new Request(origin + '/api/report', {method:'OPTIONS'}), {});
   assert.equal(routed.status, 204);
 });
+
+test('the site is public and indexable; downloads stay uncached', async () => {
+  const env = {ASSETS:{async fetch() { return new Response('ok'); }}};
+  const home = await worker.fetch(new Request(origin + '/'), env);
+  assert.equal(home.headers.has('X-Robots-Tag'), false);
+  assert.match(home.headers.get('Cache-Control'), /^public/);
+  const robots = await worker.fetch(new Request(origin + '/robots.txt'), env);
+  assert.match(await robots.text(), /Allow: \/\n/);
+  assert.match(await (await worker.fetch(new Request(origin + '/sitemap.xml'), env)).text(), /<loc>https:\/\/zaad-private-preview/);
+  const apk = await worker.fetch(new Request(origin + '/downloads/ZAAD-TV.apk'), env);
+  assert.equal(apk.headers.get('Cache-Control'), 'no-store');
+});
