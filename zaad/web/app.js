@@ -274,7 +274,16 @@ function quranReader(route, mode = 'quran') {
 }
 
 function quiz() {
-  const questions = entries.filter(entry => /^https:\/\/(?:quran\.com\/\d+\/\d+|tanzil\.net\/#\d+:\d+)$/.test(entry.url));
+  const groups = [
+    entries.filter(entry => /^https:\/\/(?:quran\.com\/\d+\/\d+|tanzil\.net\/#\d+:\d+)$/.test(entry.url)),
+    entries.filter(entry => new URL(entry.url).hostname === 'sunnah.com'),
+  ].map(group => [...new Map(group.map(entry => [entry.reference, entry])).values()])
+    .filter(group => group.length >= 3);
+  const questions = groups.flatMap(group => group.map((entry, position) => ({
+    entry,
+    options: [entry, group[(position + 1) % group.length], group[(position + 2) % group.length]]
+      .sort((left, right) => left.reference.localeCompare(right.reference, 'ar')),
+  })));
   const panel = element('article', null, 'entry');
   const prompt = element('h3', 'ما مرجع هذا النص؟');
   const question = element('p');
@@ -285,8 +294,8 @@ function quiz() {
   let index = 0;
   let score = 0;
   function show(focus) {
-    const entry = questions[index];
-    if (!entry) {
+    const current = questions[index];
+    if (!current) {
       prompt.textContent = 'النتيجة';
       question.textContent = score + ' / ' + questions.length;
       choices.replaceChildren();
@@ -295,13 +304,12 @@ function quiz() {
       next.focus();
       return;
     }
+    const { entry, options } = current;
     prompt.textContent = 'ما مرجع هذا النص؟';
     question.textContent = entry.text;
     status.textContent = '';
     next.textContent = 'السؤال التالي';
     next.disabled = true;
-    const options = [entry, ...questions.filter(item => item.id !== entry.id).slice(0, 2)];
-    options.sort((left, right) => left.reference.localeCompare(right.reference, 'ar'));
     choices.replaceChildren(...options.map(option => {
       const button = element('button', option.reference);
       button.onclick = () => {
