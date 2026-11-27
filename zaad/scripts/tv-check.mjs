@@ -101,6 +101,16 @@ try {
   await ready(page, 'document.body.classList.contains("tv") && document.querySelectorAll(".tile").length === 15');
   console.log('alpha.2 TV home rendered');
   assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), savedBefore);
+  // The TV image's launcher can raise a first-run dialog over the app; bring ZAAD to the front
+  // so the DPAD key events reach it, and confirm it holds the window focus.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    adbSteady('shell','am','force-stop','com.google.android.tvlauncher');
+    adbSteady('shell','am','start','-W','-n',packageId + '/.MainActivity');
+    await delay(2000);
+    if (/mCurrentFocus=.*org\.zaad\.app/.test(adbSteady('shell','dumpsys','window'))) break;
+    if (attempt === 9) throw new Error('ZAAD did not take window focus on the TV emulator.');
+  }
+  await ready(page, 'document.visibilityState === "visible"');
   await page.eval('document.activeElement.blur()');
   adbSteady('shell','input','keyevent','KEYCODE_DPAD_RIGHT');
   await ready(page, 'document.activeElement.classList.contains("tile")');
