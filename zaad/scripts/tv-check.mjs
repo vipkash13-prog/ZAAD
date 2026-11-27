@@ -82,9 +82,10 @@ async function ready(page, condition) {
 }
 assert.match(adb('shell','pm','list','features'), /android.software.leanback/);
 // The TV image's launcher keeps raising a first-run dialog over other apps; mark setup complete
-// and disable the launcher so the emulated DPAD reaches ZAAD.
+// and disable only that dialog (root on the emulator) so the emulated DPAD reaches ZAAD.
+try { console.log('adb root →', execFileSync('adb', ['root'], {encoding:'utf8'}).trim()); execFileSync('sleep', ['5']); } catch { console.log('adb root unavailable'); }
 for (const command of [['settings','put','secure','tv_user_setup_complete','1'], ['settings','put','global','device_provisioned','1'],
-  ['settings','put','secure','user_setup_complete','1'], ['pm','disable-user','--user','0','com.google.android.tvlauncher']]) {
+  ['settings','put','secure','user_setup_complete','1'], ['pm','disable','com.google.android.tvlauncher/.dialog.ShowDialogsActivity']]) {
   try { console.log(command.join(' '), '→', adbSteady('shell', ...command)); } catch (error) { console.log(command.join(' '), 'failed:', error.message.split('\n')[1]); }
 }
 console.log('Installing alpha.1 TV build:', adbSteady('install', baseline));
