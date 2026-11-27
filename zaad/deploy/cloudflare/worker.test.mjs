@@ -55,3 +55,29 @@ test('library data files are public, other paths under data are not', async () =
     assert.equal((await worker.fetch(new Request(origin + path), env)).status, 404);
   }
 });
+
+test('error reports are validated, rate limited and relayed to the project inbox', async () => {
+  const { handleReport, REPORT_INBOX } = await import('./worker.mjs');
+  const sent = [];
+  const fetcher = async (url, init) => { sent.push([url, JSON.parse(init.body), init.headers]); return Response.json({success:'true'}); };
+  const post = (body, ip = '1.1.1.1') => new Request(origin + '/api/report', {method:'POST', body:JSON.stringify(body), headers:{'Content-Type':'application/json', 'CF-Connecting-IP':ip}});
+  const good = {section:'الأحاديث', description:'رقم الحديث في العنوان غير صحيح', source:'صحيح البخاري ١', elapsed:9000, website:''};
+  assert.equal((await handleReport(new Request(origin + '/api/report', {method:'OPTIONS'}))).status, 204);
+  const ok = await handleReport(post(good), fetcher, 1e6);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal(sent[0][0], REPORT_INBOX);
+  assert.equal(sent[0][1]['وصف الخطأ'], good.description);
+  assert.equal((await handleReport(post(good), fetcher, 1e6 + 1000)).status, 429);
+  assert.equal((await handleReport(post({...good, elapsed:500}, '2.2.2.2'), fetcher, 2e6)).status, 400);
+  assert.equal((await handleReport(post({...good, description:'قصير'}, '3.3.3.3'), fetcher, 2e6)).status, 400);
+  assert.equal((await handleReport(post({...good, email:'not-an-email'}, '4.4.4.4'), fetcher, 2e6)).status, 400);
+  const bot = await handleReport(post({...good, website:'spam'}, '5.5.5.5'), fetcher, 2e6);
+  assert.equal(bot.status, 200);
+  assert.equal(sent.length, 1);
+  const failed = await handleReport(post(good, '6.6.6.6'), async () => Response.json({success:'false', message:'needs activation'}), 3e6);
+  assert.equal(failed.status, 502);
+  assert.match((await failed.json()).message, /activation/);
+  const routed = await worker.fetch(new Request(origin + '/api/report', {method:'OPTIONS'}), {});
+  assert.equal(routed.status, 204);
+});

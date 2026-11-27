@@ -37,7 +37,7 @@ if (createHash('sha256').update(adhan).digest('hex') !== 'd5908fcd0ad6c1390aa9d2
 const tanzilNotice = (await readFile(quranSource, 'utf8')).split('\n').filter(line => line.startsWith('#')).join('\n');
 const version = JSON.parse(await readFile(new URL('package.json', root), 'utf8')).version;
 await mkdir(dist, { recursive: true });
-await cp(new URL('web/', root), dist, { recursive: true, filter: (path) => !/\/(app|quran|city-picker|reading-resources|library)\.js$/.test(path) });
+await cp(new URL('web/', root), dist, { recursive: true, filter: (path) => !/\/(app|quran|city-picker|reading-resources|library|feedback)\.js$/.test(path) });
 await cp(new URL('../LICENSE', root), new URL('LICENSE.txt', dist));
 await cp(new URL('node_modules/adhan/LICENSE', root), new URL('ADHAN-LICENSE.txt', dist));
 await build({

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#092c25">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="description" content="زاد، منصة إسلامية مجانية وبدون إعلانات.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' https://cdn.mp3quran.net; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://zaad-private-preview.vipkash13.workers.dev; media-src 'self' https://cdn.mp3quran.net; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>ZAAD | زاد</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
@@ -21,13 +21,14 @@
     <nav id="nav" aria-label="أقسام زاد"></nav>
     <div class="rail-footer">
       <a href="#saved"><span aria-hidden="true">☆</span> المفضلة</a>
+      <a href="#contact"><span aria-hidden="true">✉</span> تواصل معنا</a>
       <a href="#about"><span aria-hidden="true">⚙</span> حول زاد</a>
     </div>
   </aside>
   <main id="main">
     <header class="toolbar">
       <a class="pill" href="#home">◈ منصة إسلامية متكاملة</a>
-      <div class="tools"><a href="#saved" aria-label="المفضلة">☆</a><button id="theme" type="button" aria-pressed="false">☾ الوضع الليلي</button></div>
+      <div class="tools"><a href="#contact" aria-label="تواصل معنا">✉</a><a href="#saved" aria-label="المفضلة">☆</a><button id="theme" type="button" aria-pressed="false">☾ الوضع الليلي</button></div>
     </header>
     <section class="hero" aria-labelledby="hero-title">
       <div class="brand"><img src="./icon-192.png" width="54" height="54" alt=""><strong>زاد</strong><small lang="en">ZAAD</small></div>
@@ -40,6 +41,7 @@
     <section id="home" class="home" aria-label="الرئيسية">
       <nav id="tiles" class="tiles" aria-label="الأقسام"></nav>
       <div class="daily" id="daily"></div>
+      <div id="notice"></div>
       <nav class="choices" aria-label="تنزيل تطبيقات زاد">
         <a class="pill" href="https://zaad-private-preview.vipkash13.workers.dev/downloads/ZAAD-TV.apk">تنزيل Android TV</a>
         <a class="pill" href="https://zaad-private-preview.vipkash13.workers.dev/downloads/ZAAD-Mobile.apk">تنزيل Android</a>
@@ -48,7 +50,7 @@
       </nav>
     </section>
     <section class="content" id="view" aria-labelledby="view-title" hidden>
-      <a href="#home">الرئيسية</a>
+      <nav class="view-links"><a href="#home">الرئيسية</a> <a id="report" class="pill report" href="#contact">⚑ الإبلاغ عن خطأ</a></nav>
       <h2 tabindex="-1" id="view-title"></h2>
       <p id="result-count" aria-live="polite"></p>
       <div id="results"></div>

@@ -14,7 +14,10 @@ struct ZAADWebView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
-        let view = WKWebView()
+        let configuration = WKWebViewConfiguration()
+        // Lets fetch('./data/…json') read the bundled library files from the app's file URL.
+        configuration.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
+        let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
         if let index = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "dist") {

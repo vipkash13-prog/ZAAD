@@ -11,7 +11,15 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Sign, test and publish v1.1.0 (APKs, IPA, Cloudflare downloads)
+        description: Sign, test and publish the release (APKs, IPA, Cloudflare downloads)
+        type: boolean
+        default: false
+      deploy_web:
+        description: Deploy only the website and Worker, keeping the current release downloads
+        type: boolean
+        default: false
+      send_test_report:
+        description: Send one real error report through the deployed Worker to the project inbox
         type: boolean
         default: false
 
@@ -250,3 +258,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$RELEASE_TAG" --draft=false --latest
+
+  web-deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.deploy_web || inputs.send_test_report) && !inputs.publish }}
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Deploy the site with the published v1.1.0 downloads
+        if: ${{ inputs.deploy_web }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          npm ci --prefix zaad && npm run build --prefix zaad
+          cp -a zaad/dist zaad/deploy/cloudflare/assets
+          mkdir -p "$RUNNER_TEMP/zaad-release-assets"
+          gh release download v1.1.0 --dir "$RUNNER_TEMP/zaad-release-assets" --pattern ZAAD-TV.apk --pattern ZAAD-Mobile.apk --pattern ZAAD-iOS.ipa
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.1.0" --jq '.assets[] | [.name, .digest] | @tsv' > "$RUNNER_TEMP/zaad-release-assets/digests.tsv"
+          bash zaad/deploy/cloudflare/stage-downloads.sh
+          cd zaad/deploy/cloudflare && bash deploy.sh
+      - name: Send a real report through the Worker
+        if: ${{ inputs.send_test_report }}
+        run: |
+          set -euo pipefail
+          sleep 5
+          curl -sS -X POST https://zaad-private-preview.vipkash13.workers.dev/api/report \
+            -H 'Content-Type: application/json' -o "$RUNNER_TEMP/report.json" -w '%{http_code}\n' \
+            --data "{\"section\":\"عام\",\"description\":\"رسالة اختبار من نظام البلاغات في زاد (تشغيل $GITHUB_RUN_ID). يمكن حذفها.\",\"source\":\"اختبار آلي\",\"platform\":\"اختبار الخادم\",\"elapsed\":9000,\"website\":\"\"}" | tee "$RUNNER_TEMP/status"
+          cat "$RUNNER_TEMP/report.json"; echo
+          test "$(cat "$RUNNER_TEMP/status")" = 200
