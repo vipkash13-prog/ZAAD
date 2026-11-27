@@ -26,6 +26,11 @@ on:
 permissions:
   contents: read
 
+# A newer run on the same branch cancels the older one. Release runs are never cancelled midway.
+concurrency:
+  group: zaad-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.publish && 'publish' || 'build' }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish) }}
+
 env:
   RELEASE_TAG: v1.1.1
   PREVIOUS_TAG: v1.1.0
