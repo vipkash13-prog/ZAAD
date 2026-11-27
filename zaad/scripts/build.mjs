@@ -5,6 +5,7 @@ import { auditedEntries } from './audit.mjs';
 import { loadQuran, quranSource } from './quran.mjs';
 import { buildCorpus } from './corpus.mjs';
 import { loadTafseer } from './tafseer.mjs';
+import { loadContent } from './content.mjs';
 
 const root = new URL('../', import.meta.url);
 const load = async (name) => JSON.parse(await readFile(new URL(`content/${name}.json`, root), 'utf8'));
@@ -23,6 +24,7 @@ for (const entry of entries) {
 }
 const corpus = await buildCorpus(quran, entries);
 const tafseer = await loadTafseer(quran);
+const content = await loadContent();
 const reciters = await load('reciters');
 if (reciters.some(record => !/^https:\/\/cdn\.mp3quran\.net\/audio\/[a-z0-9-]+\/r\d+\/$/.test(record.url) ||
     record.surahs.length !== 114 || record.surahs.some((number, i) => number !== i + 1))) {
@@ -43,7 +45,7 @@ await build({
   entryPoints: ['web/app.js'],
   outfile: new URL('app.js', dist).pathname,
   alias: { adhan: new URL('node_modules/adhan/lib/esm/Adhan.js', root).pathname },
-  define: { ZAAD_ENTRIES: JSON.stringify([...entries, ...corpus.cards]), ZAAD_QUIZ: JSON.stringify(corpus.quiz), ZAAD_READING: JSON.stringify(corpus.reading), ZAAD_VERSION: JSON.stringify(version), ZAAD_QURAN: JSON.stringify(quran), ZAAD_RECITERS: JSON.stringify(reciters) },
+  define: { ZAAD_ENTRIES: JSON.stringify([...entries, ...corpus.cards]), ZAAD_INDEX: JSON.stringify(content.index), ZAAD_VERSION: JSON.stringify(version), ZAAD_QURAN: JSON.stringify(quran), ZAAD_RECITERS: JSON.stringify(reciters) },
   banner: { js: '/*\n' + tanzilNotice + '\n*/' },
   bundle: true,
   format: 'iife',
@@ -52,6 +54,8 @@ await build({
   charset: 'utf8',
   legalComments: 'eof',
 });
+await mkdir(new URL('data/', dist), { recursive: true });
+for (const [name, bytes] of content.files) await writeFile(new URL('data/' + name, dist), bytes);
 await writeFile(new URL('tafseer.js', dist), 'window.ZAAD_TAFSEER = ' + JSON.stringify(tafseer) + ';\n');
 const worker = new URL('sw.js', dist);
 const hash = createHash('sha256');
