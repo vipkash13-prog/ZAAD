@@ -4,3 +4,5 @@
 0300AH data/0279Tirmidhi/0279Tirmidhi.ShamailMuhammadiyya/0279Tirmidhi.ShamailMuhammadiyya.Shamela0013037-ara1
 0775AH data/0774IbnKathir/0774IbnKathir.QisasAnbiya/README.md
 0225AH data/0213IbnHisham/0213IbnHisham.SiraNabawiyya/README.md
+0775AH data/0774IbnKathir/0774IbnKathir.Bidaya/0774IbnKathir.Bidaya.Shamela0004445-ara1.completed
+0775AH data/0774IbnKathir/0774IbnKathir.QisasAnbiya/0774IbnKathir.QisasAnbiya.Shia003721Vols-ara1
