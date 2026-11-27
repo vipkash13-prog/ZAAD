@@ -286,6 +286,13 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.1.0" --jq '.assets[] | [.name, .digest] | @tsv' > "$RUNNER_TEMP/zaad-release-assets/digests.tsv"
           bash zaad/deploy/cloudflare/stage-downloads.sh
           cd zaad/deploy/cloudflare && bash deploy.sh
+      - name: Diagnose FormSubmit directly from the runner
+        if: ${{ inputs.send_test_report }}
+        continue-on-error: true
+        run: |
+          curl -sS -X POST https://formsubmit.co/ajax/zaad.sadaqah@gmail.com -H 'Content-Type: application/json' -H 'Accept: application/json' \
+            -H 'Origin: https://zaad-private-preview.vipkash13.workers.dev' -H 'Referer: https://zaad-private-preview.vipkash13.workers.dev/' \
+            -w '\nHTTP %{http_code}\n' --data '{"_subject":"زاد · اختبار مباشر","name":"اختبار","message":"اختبار تشخيصي من خادم البناء"}' | head -c 600; echo
       - name: Send a real report through the Worker
         if: ${{ inputs.send_test_report }}
         run: |

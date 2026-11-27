@@ -53,10 +53,13 @@ export async function handleReport(request, fetcher = fetch, now = Date.now()) {
   try {
     const upstream = await fetcher(REPORT_INBOX, {method:'POST', body:JSON.stringify(payload),
       headers:{'Content-Type':'application/json', 'Accept':'application/json', 'Origin':SITE.slice(0, -1), 'Referer':SITE}});
-    const result = await upstream.json().catch(() => ({}));
+    const raw = await upstream.text();
+    let result = {};
+    try { result = JSON.parse(raw); } catch { /* FormSubmit answered with a page, not JSON */ }
     if (upstream.ok && String(result.success) === 'true') return json(200, {ok:true});
     recent.delete(sender);
-    return json(502, {ok:false, error:'relay', message:text(result.message, 300)});
+    return json(502, {ok:false, error:'relay', status:upstream.status,
+      message:text(result.message || raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), 300)});
   } catch {
     recent.delete(sender);
     return json(502, {ok:false, error:'relay'});
