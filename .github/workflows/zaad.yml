@@ -83,7 +83,7 @@ jobs:
           disk-size: 4096M
           ram-size: 3072M
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
-          script: node zaad/scripts/tv-check.mjs baseline/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk
+          script: node zaad/scripts/tv-check.mjs baseline/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk || { adb logcat -d | grep -iE 'ANR|FATAL|AndroidRuntime|chromium|cr_|org.zaad' | tail -120; adb shell dumpsys window | grep -iE 'mCurrentFocus|mFocusedApp'; exit 1; }
 
   prepare-release:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == 'alpha-2' }}
