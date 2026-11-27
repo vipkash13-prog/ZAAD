@@ -370,3 +370,51 @@ jobs:
             --data "{\"section\":\"عام\",\"description\":\"رسالة اختبار من نظام البلاغات في زاد (تشغيل $GITHUB_RUN_ID). يمكن حذفها.\",\"source\":\"اختبار آلي\",\"platform\":\"اختبار الخادم\",\"elapsed\":9000,\"website\":\"\"}" | tee "$RUNNER_TEMP/status"
           cat "$RUNNER_TEMP/report.json"; echo
           test "$(cat "$RUNNER_TEMP/status")" = 200
+
+  download-check:
+    # Clicks the live download buttons in real browsers and checks the files are v1.1.1.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_web }}
+    needs: web-deploy
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            engine: chromium
+          - os: macos-15
+            engine: webkit
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --prefix zaad
+      - if: ${{ matrix.engine == 'webkit' }}
+        run: node zaad/node_modules/playwright-core/cli.js install webkit
+      - name: Download the latest release assets for comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$(gh release view --json tagName --jq .tagName)"
+          echo "Latest release: $tag"
+          test "$tag" = "$RELEASE_TAG"
+          gh release download "$tag" --dir "$RUNNER_TEMP/release" --pattern 'ZAAD-*'
+      - name: Check the files are v1.1.1
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.engine }}" = chromium ]; then
+            aapt="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+            for apk in ZAAD-TV.apk ZAAD-Mobile.apk; do
+              "$aapt" dump badging "$RUNNER_TEMP/release/$apk" | grep "^package: name='org.zaad.app' versionCode='1000006' versionName='1.1.1'"
+            done
+          else
+            unzip -p "$RUNNER_TEMP/release/ZAAD-iOS.ipa" Payload/ZAAD.app/Info.plist > "$RUNNER_TEMP/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/Info.plist")" = 1.1.1
+            echo "ZAAD-iOS.ipa version 1.1.1"
+          fi
+      - name: Click each download button on the live site
+        env:
+          ZAAD_BROWSER: /usr/bin/google-chrome
+        run: node zaad/scripts/download-check.mjs ${{ matrix.engine }} "$RUNNER_TEMP/release"
