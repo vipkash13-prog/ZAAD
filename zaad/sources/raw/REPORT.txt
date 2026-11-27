@@ -1,0 +1,5 @@
+ArabicMMLU revision 7aa530e2893ac420352b3f5c1a1310c010e9758b
+IslamicFaithQA revision a525f5d47a04f9290e6aecaf34668c23a4431d63
+hadith editions: ara-abudawud ara-abudawud1 ara-bukhari ara-bukhari1 ara-dehlawi ara-dehlawi1 ara-ibnmajah ara-ibnmajah1 ara-malik ara-malik1 ara-muslim ara-muslim1 ara-nasai ara-nasai1 ara-nawawi ara-nawawi1 ara-qudsi ara-qudsi1 ara-tirmidhi ara-tirmidhi1 
+hisn chapters: 132
+OpenITI candidates: 357
