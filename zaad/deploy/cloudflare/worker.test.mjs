@@ -2,40 +2,60 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import worker, {previewAuthorization} from './worker.mjs';
 
-test('authentication covers the HTML, scripts, service worker, and deep assets', async () => {
-  const password = 'a'.repeat(48);
-  const auth = 'Basic ' + btoa('zaad:' + password);
-  let assetRequests = 0;
+const origin = 'https://preview.example';
+const password = 'Example-عربي:!42';
+const authorization = previewAuthorization(password);
+
+test('serves only the known app shell without a password', async () => {
+  const seen = [];
+  const env = {ASSETS:{async fetch(request) {
+    seen.push(new URL(request.url).pathname);
+    return new Response('app');
+  }}};
+  for (const path of ['/', '/index.html', '/app.js', '/sw.js', '/manifest.webmanifest', '/tafseer.js', '/adhan.mp3']) {
+    const response = await worker.fetch(new Request(origin + path), env);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.has('WWW-Authenticate'), false);
+  }
+  assert.equal(seen.length, 7);
+  for (const path of ['/downloads', '/downloads%2FZAAD-TV.apk', '/ZAAD-TV.apk', '/downloads//ZAAD-TV.apk', '/.git/config']) {
+    assert.equal((await worker.fetch(new Request(origin + path), env)).status, 404);
+  }
+  assert.equal(seen.length, 7);
+});
+
+test('download requests fail closed and authenticated downloads are attachments', async () => {
+  let requests = 0;
   const env = {ZAAD_PREVIEW_PASSWORD:password, ASSETS:{async fetch(request) {
     assert.equal(request.headers.has('Authorization'), false);
-    assetRequests++;
-    return new Response(request.method === 'HEAD' ? null : 'asset');
+    assert.equal(new URL(request.url).search, '');
+    requests++;
+    return new Response(null);
   }}};
-  const redirect = await worker.fetch(new Request('http://preview.example/app.js'), env);
+  const redirect = await worker.fetch(new Request('http://preview.example/downloads/ZAAD-TV.apk'), env);
   assert.equal(redirect.status, 308);
-  assert.equal(redirect.headers.get('Location'), 'https://preview.example/app.js');
+  assert.equal(redirect.headers.get('Location'), origin + '/downloads/ZAAD-TV.apk');
   assert.equal(redirect.headers.has('WWW-Authenticate'), false);
-  for (const path of ['/', '/index.html', '/app.js', '/sw.js', '/manifest.webmanifest', '/tafseer.js', '/adhan.mp3']) {
-    const url = 'https://preview.example' + path;
+  for (const filename of ['ZAAD-TV.apk', 'ZAAD-Mobile.apk', 'ZAAD-iOS.ipa']) {
+    const url = origin + '/downloads/' + filename + '?unused=1';
     const request = new Request(url);
     assert.equal((await worker.fetch(request, {...env, ZAAD_PREVIEW_PASSWORD:undefined})).status, 503);
-    const denied = await worker.fetch(request, env);
-    assert.equal(denied.status, 401);
-    assert.match(denied.headers.get('WWW-Authenticate'), /^Basic /);
+    for (const method of ['GET', 'HEAD']) {
+      const denied = await worker.fetch(new Request(url, {method}), env);
+      assert.equal(denied.status, 401);
+      assert.match(denied.headers.get('WWW-Authenticate'), /^Basic /);
+    }
     assert.equal((await worker.fetch(new Request(url, {headers:{Authorization:'Basic Zm9v'}}), env)).status, 401);
-    assert.equal(assetRequests, 0);
+    assert.equal((await worker.fetch(new Request(url, {method:'POST', headers:{Authorization:authorization}}), env)).status, 405);
+    const allowed = await worker.fetch(new Request(url, {headers:{Authorization:authorization}}), env);
+    assert.equal(allowed.headers.get('Content-Disposition'), 'attachment; filename="' + filename + '"');
+    assert.equal(allowed.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(allowed.headers.get('Vary'), 'Authorization');
   }
-  const allowed = await worker.fetch(new Request('https://preview.example/', {headers:{Authorization:auth}}), env);
-  assert.equal(await allowed.text(), 'asset');
-  assert.equal(allowed.headers.get('Cache-Control'), 'private, no-store');
-  assert.equal(allowed.headers.get('Vary'), 'Authorization');
-  assert.equal((await worker.fetch(new Request('https://preview.example/sw.js', {method:'POST', headers:{Authorization:auth}}), env)).status, 405);
-  assert.equal((await worker.fetch(new Request('https://preview.example/sw.js', {method:'HEAD', headers:{Authorization:auth}}), env)).status, 200);
-  assert.equal(assetRequests, 2);
+  assert.equal(requests, 3);
 });
 
 test('accepts strong non-hex passwords and tolerates copied line endings', () => {
-  const password = 'Example-عربي:!42';
   const encoded = Buffer.from('zaad:' + password).toString('base64');
   assert.equal(previewAuthorization(password + '\r\n'), 'Basic ' + encoded);
   assert.equal(previewAuthorization('short'), null);

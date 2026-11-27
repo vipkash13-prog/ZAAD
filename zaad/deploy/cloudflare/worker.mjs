@@ -5,6 +5,17 @@ const privateHeaders = {
   'X-Robots-Tag': 'noindex, nofollow, noarchive',
 };
 
+const publicPaths = new Set([
+  '/', '/index.html', '/app.js', '/style.css', '/hero.webp', '/icon-192.png',
+  '/icon-512.png', '/manifest.webmanifest', '/sw.js', '/tafseer.js',
+  '/adhan.mp3', '/LICENSE.txt', '/ADHAN-LICENSE.txt', '/DATA-LICENSES.txt',
+]);
+const downloads = new Map([
+  ['/downloads/ZAAD-TV.apk', ['ZAAD-TV.apk', 'application/vnd.android.package-archive']],
+  ['/downloads/ZAAD-Mobile.apk', ['ZAAD-Mobile.apk', 'application/vnd.android.package-archive']],
+  ['/downloads/ZAAD-iOS.ipa', ['ZAAD-iOS.ipa', 'application/octet-stream']],
+]);
+
 export function previewAuthorization(password) {
   if (typeof password !== 'string') return null;
   const value = password.replace(/[\r\n]+$/, '');
@@ -30,26 +41,40 @@ export default {
       url.protocol = 'https:';
       return new Response(null, {status:308, headers:{...privateHeaders, Location:url.href}});
     }
-    const expected = previewAuthorization(env.ZAAD_PREVIEW_PASSWORD);
-    if (!expected) {
-      return new Response('Private preview is unavailable.', {status:503, headers:privateHeaders});
-    }
-    const authorization = request.headers.get('Authorization') || '';
-    const credentials = /^Basic ([A-Za-z0-9+/]{1,256}={0,2})$/i.exec(authorization);
-    if (!credentials || !(await matches(credentials[1], expected.slice(6)))) {
-      return new Response('Sign in to the private ZAAD preview.', {
-        status:401,
-        headers:{...privateHeaders, 'WWW-Authenticate':'Basic realm="ZAAD private preview", charset="UTF-8"'},
-      });
+    const path = url.pathname;
+    const download = downloads.get(path);
+    if (!download && !publicPaths.has(path)) {
+      return new Response('Not found.', {status:404, headers:privateHeaders});
     }
     if (!['GET', 'HEAD'].includes(request.method)) {
       return new Response(null, {status:405, headers:{...privateHeaders, Allow:'GET, HEAD'}});
     }
+    if (download) {
+      const expected = previewAuthorization(env.ZAAD_PREVIEW_PASSWORD);
+      if (!expected) {
+        return new Response('Private downloads are unavailable.', {status:503, headers:privateHeaders});
+      }
+      const authorization = request.headers.get('Authorization') || '';
+      const credentials = /^Basic ([A-Za-z0-9+/]{1,256}={0,2})$/i.exec(authorization);
+      if (!credentials || !(await matches(credentials[1], expected.slice(6)))) {
+        return new Response('Enter the ZAAD preview password to download.', {
+          status:401,
+          headers:{...privateHeaders, 'WWW-Authenticate':'Basic realm="ZAAD downloads", charset="UTF-8"'},
+        });
+      }
+    }
     const headers = new Headers(request.headers);
     headers.delete('Authorization');
-    const response = await env.ASSETS.fetch(new Request(request, {headers}));
+    const assetUrl = new URL(path, url.origin);
+    const response = await env.ASSETS.fetch(new Request(assetUrl, {method:request.method, headers}));
     const outputHeaders = new Headers(response.headers);
     for (const [name, value] of Object.entries(privateHeaders)) outputHeaders.set(name, value);
+    if (download && response.ok) {
+      const [filename, type] = download;
+      outputHeaders.set('Content-Disposition', 'attachment; filename="' + filename + '"');
+      outputHeaders.set('Content-Type', type);
+      outputHeaders.set('X-Content-Type-Options', 'nosniff');
+    }
     return new Response(response.body, {status:response.status, statusText:response.statusText, headers:outputHeaders});
   },
 };

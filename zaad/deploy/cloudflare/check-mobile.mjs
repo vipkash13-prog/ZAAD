@@ -1,21 +1,14 @@
 import assert from 'node:assert/strict';
 import { devices, webkit } from 'playwright-core';
-import { previewAuthorization } from './worker.mjs';
-
 const url = new URL(process.env.ZAAD_PREVIEW_URL);
 assert.match(url.origin, /^https:\/\/zaad-private-preview\.[a-z0-9-]+\.workers\.dev$/);
-const authorization = previewAuthorization(process.env.ZAAD_PREVIEW_PASSWORD);
-assert.ok(authorization, 'The preview password was not supplied.');
-assert.equal((await fetch(url, {redirect:'error'})).status, 401);
+const landing = await fetch(url, {redirect: 'error'});
+assert.equal(landing.status, 200);
+assert.equal(landing.headers.has('www-authenticate'), false);
 
 const browser = await webkit.launch();
 try {
   const context = await browser.newContext(devices['iPhone 15']);
-  await context.route('**/*', async route => {
-    const request = route.request();
-    if (new URL(request.url()).origin !== url.origin) return route.abort();
-    return route.continue({headers:{...request.headers(), authorization}});
-  });
   const page = await context.newPage();
   const response = await page.goto(url.href, {waitUntil:'domcontentloaded', timeout:30_000});
   assert.equal(response.status(), 200);
@@ -27,10 +20,14 @@ try {
   await page.locator('.reader article.entry').first().waitFor();
   assert.equal(await page.locator('.reader article.entry').count(), 6);
   for (const path of ['/sw.js', '/manifest.webmanifest']) {
-    const asset = await fetch(new URL(path, url), {headers:{authorization}, redirect:'error'});
+    const asset = await fetch(new URL(path, url), {redirect:'error'});
     assert.equal(asset.status, 200);
   }
-  console.log('PASS: password-gated live preview in mobile WebKit, Quran reader, and accessible PWA assets.');
+  for (const name of ['ZAAD-TV.apk', 'ZAAD-Mobile.apk', 'ZAAD-iOS.ipa']) {
+    const response = await context.request.get(new URL('/downloads/' + name, url).href);
+    assert.equal(response.status(), 401);
+  }
+  console.log('PASS: public live preview with protected downloads in mobile WebKit, Quran reader, and accessible PWA assets.');
 } finally {
   await browser.close();
 }

@@ -25,22 +25,38 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 for attempt in {1..12}; do
   ready="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$url/" || true)"
-  [[ "$ready" != 401 ]] || break
+  [[ "$ready" != 200 ]] || break
   sleep 5
 done
-for path in / /index.html /app.js /tafseer.js /sw.js /manifest.webmanifest /adhan.mp3; do
-  status="$(curl -sS --retry 4 --max-time 25 -o /dev/null -w '%{http_code}' "$url$path")"
-  if [[ "$status" != 401 ]]; then
-    printf 'Expected 401 for %s, received %s.\n' "$path" "$status" >&2
-    exit 1
-  fi
-done
-for asset in index.html app.js sw.js manifest.webmanifest; do
+for asset in index.html app.js sw.js manifest.webmanifest tafseer.js adhan.mp3; do
   path="/$asset"
   [[ "$asset" != index.html ]] || path="/"
-  printf 'header = "Authorization: %s"\n' "$auth_header" |
-    curl --config - -fsS --retry 4 --max-time 25 -o "$work/$asset" "$url$path"
+  curl -fsS --retry 4 --max-time 25 -D "$work/headers" -o "$work/$asset" "$url$path"
+  ! grep -qi '^www-authenticate:' "$work/headers"
   cmp "$work/$asset" "assets/$asset"
 done
-printf '\nPrivate preview verified: %s\n' "$url"
-printf '### Private ZAAD preview\n\n[Open HTTPS preview](%s)\n' "$url" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+for name in ZAAD-TV.apk ZAAD-Mobile.apk ZAAD-iOS.ipa; do
+  path="/downloads/$name"
+  for method in GET HEAD; do
+    options=()
+    [[ "$method" != HEAD ]] || options+=(--head)
+    status="$(curl -sS "${options[@]}" --max-time 25 -D "$work/headers" -o /dev/null -w '%{http_code}' "$url$path")"
+    [[ "$status" == 401 ]]
+    grep -qi '^www-authenticate: Basic ' "$work/headers"
+  done
+  status="$(curl -sS --path-as-is --max-time 25 -o /dev/null -w '%{http_code}' "$url/$name")"
+  [[ "$status" == 404 ]]
+  printf 'header = "Authorization: %s"\n' "$auth_header" |
+    curl --config - -fsS --retry 4 --max-time 60 -D "$work/headers" -o "$work/$name" "$url$path"
+  grep -Fqi "content-disposition: attachment; filename=\"$name\"" "$work/headers"
+  grep -qi '^cache-control: .*no-store' "$work/headers"
+  cmp "$work/$name" "assets/downloads/$name"
+done
+printf '\nPublic preview and protected downloads verified: %s\n' "$url"
+{
+  printf '### ZAAD preview\n\n[Open HTTPS preview](%s/)\n' "$url"
+  for name in ZAAD-TV.apk ZAAD-Mobile.apk ZAAD-iOS.ipa; do
+    printf '\n- [%s](%s/downloads/%s)' "$name" "$url" "$name"
+  done
+  printf '\n'
+} >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

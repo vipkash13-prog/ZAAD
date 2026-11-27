@@ -220,6 +220,9 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'alpha-2' && inputs.deploy_private_web && !inputs.sign_android }}
     needs: web
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -230,7 +233,22 @@ jobs:
         with:
           name: zaad-web
           path: zaad/deploy/cloudflare/assets
-      - name: Deploy and verify private HTTPS preview
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45908646430
+          name: zaad-android-signed
+          path: ${{ runner.temp }}/zaad-android
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45909820600
+          name: zaad-ios-device-unsigned
+          path: ${{ runner.temp }}/zaad-ios
+      - name: Stage verified downloads
+        working-directory: zaad/deploy/cloudflare
+        run: bash stage-downloads.sh
+      - name: Deploy and verify public app and protected downloads
         working-directory: zaad/deploy/cloudflare
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -252,8 +270,7 @@ jobs:
           cache-dependency-path: zaad/package-lock.json
       - run: npm ci --prefix zaad
       - run: node zaad/node_modules/playwright-core/cli.js install webkit
-      - name: Test authenticated preview in mobile WebKit
+      - name: Test public preview in mobile WebKit
         env:
           ZAAD_PREVIEW_URL: https://zaad-private-preview.vipkash13.workers.dev/
-          ZAAD_PREVIEW_PASSWORD: ${{ secrets.ZAAD_PREVIEW_PASSWORD }}
         run: node zaad/deploy/cloudflare/check-mobile.mjs
