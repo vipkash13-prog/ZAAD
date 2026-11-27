@@ -69,14 +69,16 @@ async function ready(page, condition) {
 }
 assert.match(adb('shell','pm','list','features'), /android.software.leanback/);
 console.log('Installing alpha.1 TV build:', adb('install', baseline));
+let savedBefore;
 let page = await connect();
 try {
   await ready(page, 'document.querySelectorAll(".tile").length === 14');
   console.log('alpha.1 home rendered');
-  await page.eval('location.hash = "#quran"');
+  await page.eval('location.hash = "#quran/94"');
   await ready(page, 'Boolean(document.querySelector("#results article button"))');
   await page.eval('document.querySelector("#results article button").click()');
-  assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), ['ease']);
+  savedBefore = await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))');
+  assert.equal(savedBefore.length, 1);
   await delay(7500); // WebView batches its Local Storage database writes.
 } finally { page.close(); }
 console.log('Installing alpha.2 with adb install -r:', adb('install','-r',candidate));
@@ -85,7 +87,7 @@ page = await connect();
 try {
   await ready(page, 'document.body.classList.contains("tv") && document.querySelectorAll(".tile").length === 15');
   console.log('alpha.2 TV home rendered');
-  assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), ['ease']);
+  assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), savedBefore);
   await page.eval('document.activeElement.blur()');
   adb('shell','input','keyevent','KEYCODE_DPAD_RIGHT');
   await ready(page, 'document.activeElement.classList.contains("tile")');
