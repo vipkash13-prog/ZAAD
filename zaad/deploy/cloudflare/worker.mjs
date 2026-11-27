@@ -21,7 +21,7 @@ const downloads = new Map([
 // Error reports: validated here, then emailed to the project's inbox through Resend's free plan.
 // FormSubmit was tried first but answers server requests with a bot challenge.
 export const REPORT_API = 'https://api.resend.com/emails';
-export const REPORT_TO = 'zaad.sadaqah@gmail.com';
+export const REPORT_TO = 'zaad.islamic@outlook.sa';
 const cors = {'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Methods':'POST, OPTIONS',
   'Access-Control-Allow-Headers':'Content-Type', 'Access-Control-Max-Age':'86400'};
 const recent = new Map();
