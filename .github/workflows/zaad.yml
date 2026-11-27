@@ -5,7 +5,7 @@ name: ZAAD builds
 
 on:
   push:
-    branches: [main, alpha-2]
+    branches: [main]
     paths-ignore: ['zaad/sources/raw/**']
   pull_request:
   workflow_dispatch:
@@ -152,7 +152,7 @@ jobs:
           script: node zaad/scripts/app-check.mjs zaad/android/app/build/outputs/apk/phone/debug/app-phone-debug.apk
 
   prepare-release:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && (github.ref_name == 'alpha-2' || github.ref_name == 'feedback') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == 'main' }}
     needs: web
     runs-on: ubuntu-latest
     permissions:
@@ -300,7 +300,7 @@ jobs:
         run: gh release upload "$RELEASE_TAG" zaad/ios/build/ZAAD-iOS.ipa --clobber
 
   publish:
-    if: ${{ inputs.publish && (github.ref_name == 'alpha-2' || github.ref_name == 'feedback') }}
+    if: ${{ inputs.publish && github.ref_name == 'main' }}
     needs: [android, ios, app-tests]
     runs-on: ubuntu-latest
     permissions:
