@@ -98,8 +98,8 @@ try {
   assert.ok(await count() >= 1);
   // Hadith: every collection opens, a kitab lists hadiths with sources.
   for (const key of ['bukhari','muslim','abudawud','tirmidhi','nasai','ibnmajah','malik','nawawi','qudsi','dehlawi']) {
-    await page.goto(base + '#hadith/' + key + '/1');
-    await page.locator('.entry.hadith').first().waitFor();
+    await page.goto(base + '#hadith/' + key + '/0');
+    await page.locator('.entry.hadith').first().waitFor().catch(error => { throw new Error(key + ': ' + error.message); });
     assert.ok(await page.locator('.entry.hadith a.source').count() >= 1, key);
   }
   await page.goto(base + '#hadith');
