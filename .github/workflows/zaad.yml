@@ -159,12 +159,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$(gh release view "$RELEASE_TAG" --json databaseId --jq .databaseId)" -f target_commitish="$GITHUB_SHA" >/dev/null
-          else
-            gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "ZAAD 1.1.0" --notes-file zaad/RELEASE-NOTES.md
-          fi
+          # Replace any earlier draft for this version (editing a draft's target drops its tag).
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and (.tag_name == \"$RELEASE_TAG\" or (.tag_name | startswith(\"untagged-\")))) | .id"); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done
+          gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "ZAAD ${RELEASE_TAG#v}" --notes-file zaad/RELEASE-NOTES.md
 
   android:
     needs: [web, prepare-release]
