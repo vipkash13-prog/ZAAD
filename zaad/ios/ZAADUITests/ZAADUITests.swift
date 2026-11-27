@@ -16,7 +16,10 @@ final class ZAADUITests: XCTestCase {
         }
         func expect(_ text: String, _ section: String) {
             let found = web.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-            XCTAssertTrue(found.waitForExistence(timeout: 30), section + ": " + text)
+            if !found.waitForExistence(timeout: 30) {
+                let page = web.staticTexts.allElementsBoundByIndex.prefix(40).map { $0.label }.joined(separator: " | ")
+                XCTFail(section + ": " + text + " — page shows: " + page)
+            }
             XCTAssertFalse(web.staticTexts["تعذّر فتح البيانات. أعد المحاولة."].exists, section)
         }
         func home() { web.links["الرئيسية"].firstMatch.tap() }

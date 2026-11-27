@@ -21,12 +21,28 @@ function source(name, url) {
   a.rel = 'noopener noreferrer';
   return a;
 }
+function read(name) {
+  // The iPhone app runs from a file URL, where XMLHttpRequest is the dependable way to read bundled files.
+  if (location.protocol === 'file:') {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open('GET', './data/' + name);
+      request.responseType = 'text';
+      request.onload = () => {
+        try { resolve(JSON.parse(request.responseText)); } catch (error) { reject(error); }
+      };
+      request.onerror = () => reject(new Error('read ' + name));
+      request.send();
+    });
+  }
+  return fetch('./data/' + name).then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + name);
+    return r.json();
+  });
+}
 function load(name) {
   if (!cache.has(name)) {
-    cache.set(name, fetch('./data/' + name).then(r => {
-      if (!r.ok) throw new Error(r.status);
-      return r.json();
-    }).catch(error => {
+    cache.set(name, read(name).catch(error => {
       cache.delete(name);
       throw error;
     }));
@@ -71,8 +87,13 @@ async function guarded(target, build) {
   target.replaceChildren(status);
   try {
     target.replaceChildren(...await build());
-  } catch {
+  } catch (error) {
     status.textContent = 'تعذّر فتح البيانات. أعد المحاولة.';
+    const detail = element('small', String(error && error.message || error).slice(0, 160), 'error-detail');
+    detail.dir = 'ltr';
+    const retry = element('button', 'إعادة المحاولة');
+    retry.onclick = () => guarded(target, build);
+    target.append(detail, retry);
   }
 }
 const SUNNAH = { bukhari: 'bukhari', muslim: 'muslim', abudawud: 'abudawud', tirmidhi: 'tirmidhi', nasai: 'nasai', ibnmajah: 'ibnmajah', nawawi: 'nawawi40', qudsi: 'qudsi40' };
