@@ -1,6 +1,7 @@
 import { loadTafseer, recitationUrl, reciters } from './reading-resources.js';
 import { surahs, verseEntry, verseFromId, findVerses } from './quran.js';
 import { knownCities, getPlace, findCities, nearby } from './city-picker.js';
+import { contactView, noticeCard } from './feedback.js';
 import { hadithView, hisnView, bookView, qaView, quizView } from './library.js';
 import { dateIn, dayTimes, formatTime, PRAYER_AR, PRAYER_ORDER, SALAH_ORDER } from '../../lib/prayer-calc.ts';
 
@@ -284,7 +285,7 @@ function render() {
   const isSearch = route.startsWith('search=');
   const page = isSearch ? 'search' : route.split('/')[0];
   const section = sections.find(([id]) => id === page);
-  const otherTitles = new Map([['shamail','الشمائل المحمدية'], ['search','نتائج البحث'], ['saved','المفضلة'], ['about','حول زاد']]);
+  const otherTitles = new Map([['contact','تواصل معنا'], ['shamail','الشمائل المحمدية'], ['search','نتائج البحث'], ['saved','المفضلة'], ['about','حول زاد']]);
   const title = section?.[1] ?? otherTitles.get(page);
   document.body.classList.toggle('inner-page', Boolean(title));
   $('home').hidden = Boolean(title);
@@ -294,6 +295,8 @@ function render() {
     else link.removeAttribute('aria-current');
   }
   if (!title) return;
+  $('report').hidden = page === 'contact';
+  $('report').href = '#contact/' + encodeURIComponent(route);
   $('view-title').textContent = title;
   const count = $('result-count');
   count.textContent = '';
@@ -309,6 +312,7 @@ function render() {
   else if (page === 'quran') result.replaceChildren(quranReader(route));
   else if (page === 'tafseer') result.replaceChildren(quranReader(route, 'tafseer'),
     ...entries.filter(entry => entry.section === 'tafseer').map(entryCard));
+  else if (page === 'contact') contactView(result, route.split('/').slice(1).join('/'), sections, ZAAD_VERSION);
   else if (page === 'quiz') quizView(result, showCount);
   else if (page === 'qa') qaView(result, route.split('/').slice(1), showCount);
   else if (page === 'hadith') hadithView(result, route.split('/').slice(1), showCount);
@@ -322,7 +326,7 @@ function render() {
     license.href = './LICENSE.txt';
     const data = element('a', 'تراخيص القرآن والبيانات والصوت', 'source');
     data.href = './DATA-LICENSES.txt';
-    result.replaceChildren(element('p', 'ZAAD | زاد · v' + ZAAD_VERSION), element('p', 'مجاني وبدون إعلانات.'), license, element('br'), data);
+    result.replaceChildren(noticeCard(), element('p', 'ZAAD | زاد · v' + ZAAD_VERSION), element('p', 'مجاني وبدون إعلانات.'), license, element('br'), data);
   } else {
     const search = new URLSearchParams(route);
     let query = '';
@@ -388,8 +392,11 @@ theme.onclick = () => {
 
 document.addEventListener('keydown', event => {
   const direction = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1] }[event.key];
-  if (!direction || event.target.matches?.('input, select, textarea')) return;
-  const interactive = [...document.querySelectorAll('a[href]:not(.skip), button:not(:disabled), input, select, summary, audio[controls]')]
+  if (!direction) return;
+  // On TV, DPAD up/down leaves form fields; elsewhere arrows keep editing the field.
+  if (event.target.matches?.('input, select, textarea') &&
+      !(document.body.classList.contains('tv') && /^Arrow(Up|Down)$/.test(event.key))) return;
+  const interactive = [...document.querySelectorAll('a[href]:not(.skip), button:not(:disabled), input:not([tabindex="-1"]), select, textarea, summary, audio[controls]')]
     .filter(node => node.getClientRects().length);
   if (!interactive.includes(document.activeElement)) {
     const initial = $('view').hidden ? $('tiles').firstElementChild : $('results').querySelector('a, button, select, input');
@@ -510,6 +517,7 @@ function reminderPanel() {
   return card;
 }
 
+$('notice').append(noticeCard());
 render();
 scheduleReminders();
 document.addEventListener('visibilitychange', () => {

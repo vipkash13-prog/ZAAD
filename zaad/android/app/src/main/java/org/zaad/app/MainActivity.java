@@ -99,7 +99,18 @@ public final class MainActivity extends Activity {
                 Uri url = request.getUrl();
                 if ("https".equals(url.getScheme()) && "cdn.mp3quran.net".equals(url.getHost()) &&
                         url.getPath() != null && url.getPath().matches("/audio/[a-z0-9-]+/r[0-9]+/[0-9]{3}\\.mp3")) return null;
+                // Error reports go to the ZAAD Worker, which relays them to the project's email.
+                if ("https".equals(url.getScheme()) && "zaad-private-preview.vipkash13.workers.dev".equals(url.getHost()) &&
+                        "/api/report".equals(url.getPath())) return null;
                 String name = url.getLastPathSegment();
+                String path = url.getPath();
+                if (HOST.equals(url.getHost()) && path != null && path.matches("/data/[a-z0-9-]+\\.json")) {
+                    try {
+                        return new WebResourceResponse("application/json", "UTF-8", getAssets().open(path.substring(1)));
+                    } catch (IOException ignored) {
+                        // Falls through to the 404 below.
+                    }
+                }
                 if (HOST.equals(url.getHost()) && name != null && ASSETS.containsKey(name)) {
                     try {
                         return new WebResourceResponse(ASSETS.get(name), "UTF-8", getAssets().open(name));

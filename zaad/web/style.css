@@ -101,3 +101,14 @@ button.primary{background:var(--gold);color:var(--ink);font-weight:700;border-co
 .review p{border-bottom:1px solid var(--edge);padding:.4rem 0}
 @media(max-width:700px){.answers{grid-template-columns:1fr}.filter{flex-direction:column}.row{padding:.75rem .8rem}}
 body.tv .row:focus,body.tv .answers button:focus,body.tv summary:focus{outline:.24rem solid #ffe5a7;outline-offset:.13rem;box-shadow:0 0 0 .53rem #147d5f}
+/* Error reports and contact */
+.view-links{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between}
+.pill.report{border-color:var(--gold);color:var(--gold)}
+.notice{border-color:var(--gold)}.notice p{line-height:2}.notice .signature{color:var(--gold);font-weight:700}
+#notice{margin-top:1rem}
+.report-form label{display:flex;flex-direction:column;gap:.35rem;margin:.75rem 0}.report-form small{opacity:.8}
+.report-form textarea,.report-form input,.report-form select{font:inherit;padding:.65rem .8rem;border-radius:.5rem;border:1px solid var(--edge);background:var(--deep);color:var(--text)}
+.report-form textarea:focus-visible{outline:3px solid #ffe09a;outline-offset:3px}
+.trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.report-status{min-height:1.5em;color:var(--gold)}.report-done h3{color:var(--gold);line-height:1.8}
+body.tv .report-form :is(textarea,input,select):focus{outline:.24rem solid #ffe5a7;outline-offset:.13rem}

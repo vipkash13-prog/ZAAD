@@ -18,5 +18,26 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: 'ZAAD | زاد'
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        MARKETING_VERSION: 1.1.0
-        CURRENT_PROJECT_VERSION: 1000005
+        MARKETING_VERSION: 1.1.1
+        CURRENT_PROJECT_VERSION: 1000006
+  ZAADUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - ZAADUITests
+    dependencies:
+      - target: ZAAD
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.zaad.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ZAAD
+schemes:
+  ZAAD:
+    build:
+      targets:
+        ZAAD: all
+        ZAADUITests: [test]
+    test:
+      targets:
+        - ZAADUITests

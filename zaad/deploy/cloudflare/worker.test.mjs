@@ -55,3 +55,33 @@ test('library data files are public, other paths under data are not', async () =
     assert.equal((await worker.fetch(new Request(origin + path), env)).status, 404);
   }
 });
+
+test('error reports are validated, rate limited and relayed to the project inbox', async () => {
+  const { handleReport, REPORT_API, REPORT_TO } = await import('./worker.mjs');
+  const env = {RESEND_API_KEY:'re_test'};
+  const sent = [];
+  const fetcher = async (url, init) => { sent.push([url, JSON.parse(init.body), init.headers]); return Response.json({id:'email-1'}); };
+  const post = (body, ip = '1.1.1.1') => new Request(origin + '/api/report', {method:'POST', body:JSON.stringify(body), headers:{'Content-Type':'application/json', 'CF-Connecting-IP':ip}});
+  const good = {section:'الأحاديث', description:'رقم الحديث في العنوان غير صحيح', source:'صحيح البخاري ١', elapsed:9000, website:''};
+  assert.equal((await handleReport(new Request(origin + '/api/report', {method:'OPTIONS'}))).status, 204);
+  const ok = await handleReport(post(good), env, fetcher, 1e6);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal(sent[0][0], REPORT_API);
+  assert.deepEqual(sent[0][1].to, [REPORT_TO]);
+  assert.match(sent[0][1].text, /رقم الحديث في العنوان غير صحيح/);
+  assert.equal(sent[0][2].Authorization, 'Bearer re_test');
+  assert.equal((await handleReport(post(good, '9.9.9.9'), {}, fetcher, 5e6)).status, 503);
+  assert.equal((await handleReport(post(good), env, fetcher, 1e6 + 1000)).status, 429);
+  assert.equal((await handleReport(post({...good, elapsed:500}, '2.2.2.2'), env, fetcher, 2e6)).status, 400);
+  assert.equal((await handleReport(post({...good, description:'قصير'}, '3.3.3.3'), env, fetcher, 2e6)).status, 400);
+  assert.equal((await handleReport(post({...good, email:'not-an-email'}, '4.4.4.4'), env, fetcher, 2e6)).status, 400);
+  const bot = await handleReport(post({...good, website:'spam'}, '5.5.5.5'), env, fetcher, 2e6);
+  assert.equal(bot.status, 200);
+  assert.equal(sent.length, 1);
+  const failed = await handleReport(post(good, '6.6.6.6'), env, async () => Response.json({name:'validation_error', message:'needs activation'}, {status:403}), 3e6);
+  assert.equal(failed.status, 502);
+  assert.match((await failed.json()).message, /activation/);
+  const routed = await worker.fetch(new Request(origin + '/api/report', {method:'OPTIONS'}), {});
+  assert.equal(routed.status, 204);
+});

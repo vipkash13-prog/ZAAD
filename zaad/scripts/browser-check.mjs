@@ -131,6 +131,36 @@ try {
   await page.goto(base + '#more');
   await page.locator('#results').getByRole('link', {name:'الشمائل المحمدية'}).click();
   await page.locator('#results .row').first().waitFor();
+  // Error reports: button on every section, contact page, validation, relay and thank-you message.
+  const reports = [];
+  await page.route('**/api/report', async route => {
+    reports.push(JSON.parse(route.request().postData()));
+    await route.fulfill({status:200, contentType:'application/json', body:JSON.stringify({ok:true})});
+  });
+  await page.goto(base + '#home');
+  await page.getByText('زاد — صدقة جارية للجميع، نسأل الله القبول والإخلاص.').first().waitFor();
+  for (const route of ['quran', 'hadith/bukhari/0', 'quiz', 'qa', 'dhikr', 'companions', 'zakat']) {
+    await page.goto(base + '#' + route);
+    assert.equal(await page.locator('#report').isVisible(), true, route);
+  }
+  await page.goto(base + '#hadith/bukhari/0');
+  await page.locator('#report').click();
+  await page.locator('.report-form').waitFor();
+  assert.equal(await page.getByLabel('القسم').inputValue(), 'الأحاديث النبوية');
+  await page.getByRole('button', {name:'إرسال البلاغ'}).click();
+  await page.getByText('اكتب وصفًا للخطأ لا يقل عن عشرة أحرف.').waitFor();
+  assert.equal(reports.length, 0);
+  await page.getByLabel('وصف الخطأ *').fill('اختبار آلي: رقم الحديث في هذا الباب يحتاج مراجعة.');
+  await page.getByLabel('مصدر التصحيح (اختياري)').fill('صحيح البخاري، رقم ١');
+  await page.getByRole('button', {name:'إرسال البلاغ'}).click();
+  await page.getByText('شكرًا لمساهمتك في تصحيح المحتوى، جزاك الله خيرًا').waitFor();
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].section, 'الأحاديث النبوية');
+  assert.equal(reports[0].place, 'hadith/bukhari/0');
+  assert.equal(reports[0].website, '');
+  await page.unroute('**/api/report');
+  await page.goto(base + '#contact');
+  assert.equal(await page.locator('#report').isVisible(), false);
   await page.goto(base + '#prayer');
   await page.getByLabel('ابحث عن مدينة').fill('Jeddah');
   await page.locator('#results .choices button').first().click();
@@ -170,7 +200,7 @@ try {
   await page.goto(base + '#home');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
-  console.log('PASS: 15 tiles; quiz 5 rounds, Q&A, 10 hadith books, Hisn, 4 books, reader, search, favorites, city, audio, notifications, theme, offline, mobile, 4K keyboard navigation.');
+  console.log('PASS: 15 tiles; error reports; quiz 5 rounds, Q&A, 10 hadith books, Hisn, 4 books, reader, search, favorites, city, audio, notifications, theme, offline, mobile, 4K keyboard navigation.');
 } finally {
   await browser.close();
   server.close();
