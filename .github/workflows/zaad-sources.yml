@@ -1,0 +1,42 @@
+name: ZAAD source snapshots
+
+on:
+  push:
+    branches: [zaad-sources]
+    paths:
+      - zaad/sources/fetch.sh
+      - zaad/sources/openiti.txt
+      - .github/workflows/zaad-sources.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Download pinned upstream data
+        run: bash zaad/sources/fetch.sh "$RUNNER_TEMP/raw"
+      - name: Download selected OpenITI books
+        if: ${{ hashFiles('zaad/sources/openiti.txt') != '' }}
+        run: |
+          set -euo pipefail
+          while read -r repo path; do
+            [ -n "$repo" ] || continue
+            dest="$RUNNER_TEMP/raw/openiti/$(basename "$path")"
+            mkdir -p "$(dirname "$dest")"
+            curl -fsSL --retry 4 -o "$dest" "https://raw.githubusercontent.com/OpenITI/$repo/master/$path"
+            printf '%s\t%s\t%s\n' "$(sha256sum "$dest" | cut -d' ' -f1)" "$(stat -c %s "$dest")" "./openiti/$(basename "$path")" >> "$RUNNER_TEMP/raw/MANIFEST.tsv"
+          done < zaad/sources/openiti.txt
+      - name: Commit the snapshot to this branch
+        run: |
+          set -euo pipefail
+          rm -rf zaad/sources/raw
+          mv "$RUNNER_TEMP/raw" zaad/sources/raw
+          cat zaad/sources/raw/REPORT.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add zaad/sources/raw
+          git commit -q -m "Snapshot upstream sources" || exit 0
+          git push origin HEAD:zaad-sources
