@@ -46,6 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Free runner disk space for the emulator
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/checkout@v6
       - uses: actions/checkout@v6
         with:
@@ -78,6 +80,7 @@ jobs:
           target: android-tv
           arch: x86
           emulator-boot-timeout: 600
+          disk-size: 4096M
           ram-size: 3072M
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
           script: node zaad/scripts/tv-check.mjs baseline/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk
@@ -110,6 +113,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Free runner disk space for the emulator
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
@@ -174,6 +179,7 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 600
+          disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
           script: bash zaad/scripts/upgrade-check.sh "$RUNNER_TEMP/previous" "$RUNNER_TEMP/out"
       - name: Upload signed APKs to the draft release
