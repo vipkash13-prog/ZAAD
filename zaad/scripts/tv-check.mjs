@@ -3,6 +3,19 @@ import { execFileSync } from 'node:child_process';
 
 const adb = (...args) => execFileSync('adb', args, {encoding:'utf8'}).trim();
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+// The software-rendered TV emulator on 2-core runners briefly drops offline; retry device commands.
+function adbSteady(...args) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      execFileSync('adb', ['wait-for-device'], {timeout:120000});
+      return adb(...args);
+    } catch (error) {
+      if (attempt === 4) throw error;
+      console.log('adb retry', attempt, String(error.message).split('\n')[1] || '');
+      execFileSync('sleep', ['10']);
+    }
+  }
+}
 const packageId = 'org.zaad.app';
 const [baseline, candidate] = process.argv.slice(2);
 if (!baseline || !candidate) throw new Error('Usage: node tv-check.mjs <alpha.1 APK> <alpha.2 APK>');
@@ -56,11 +69,11 @@ async function connect() {
 }
 
 async function ready(page, condition) {
-  for (let attempt = 0; attempt < 25; attempt++) {
+  for (let attempt = 0; attempt < 60; attempt++) {
     try {
       if (await page.eval(condition)) return;
     } catch (error) {
-      if (attempt === 24) throw error;
+      if (attempt === 59) throw error;
       if (!error.message.startsWith('CDP evaluation timed out')) throw error;
     }
     await delay(400);
@@ -68,7 +81,7 @@ async function ready(page, condition) {
   throw new Error('WebView condition timed out: ' + condition);
 }
 assert.match(adb('shell','pm','list','features'), /android.software.leanback/);
-console.log('Installing alpha.1 TV build:', adb('install', baseline));
+console.log('Installing alpha.1 TV build:', adbSteady('install', baseline));
 let savedBefore;
 let page = await connect();
 try {
@@ -81,7 +94,7 @@ try {
   assert.equal(savedBefore.length, 1);
   await delay(7500); // WebView batches its Local Storage database writes.
 } finally { page.close(); }
-console.log('Installing alpha.2 with adb install -r:', adb('install','-r',candidate));
+console.log('Installing alpha.2 with adb install -r:', adbSteady('install','-r',candidate));
 assert.match(adb('shell','dumpsys','package',packageId), /versionCode=1000005\b/);
 page = await connect();
 try {
@@ -89,14 +102,14 @@ try {
   console.log('alpha.2 TV home rendered');
   assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), savedBefore);
   await page.eval('document.activeElement.blur()');
-  adb('shell','input','keyevent','KEYCODE_DPAD_RIGHT');
+  adbSteady('shell','input','keyevent','KEYCODE_DPAD_RIGHT');
   await ready(page, 'document.activeElement.classList.contains("tile")');
   const first = await page.eval('document.activeElement.hash');
-  adb('shell','input','keyevent','KEYCODE_DPAD_LEFT');
+  adbSteady('shell','input','keyevent','KEYCODE_DPAD_LEFT');
   await ready(page, 'document.activeElement.classList.contains("tile") && document.activeElement.hash !== ' + JSON.stringify(first));
   const target = await page.eval('document.activeElement.hash');
   assert.equal(await page.eval('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
-  adb('shell','input','keyevent','KEYCODE_DPAD_CENTER');
+  adbSteady('shell','input','keyevent','KEYCODE_DPAD_CENTER');
   await ready(page, 'location.hash === ' + JSON.stringify(target));
   console.log('PASS Android TV emulator: hardware DPAD events, visible focus, update -r, retained favorites.');
 } finally { page.close(); }
