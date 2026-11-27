@@ -13,6 +13,8 @@ permissions:
 jobs:
   iphone:
     runs-on: macos-15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -42,7 +44,18 @@ jobs:
           ditto "$app" build/ipa/Payload/ZAAD.app
           (cd build/ipa && ditto -c -k --keepParent Payload ../ZAAD-iOS.ipa)
           unzip -tq build/ZAAD-iOS.ipa
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 1.0.0
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 1000004
+      - name: Upload device IPA to the v1.0.0 release
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'alpha-2' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view v1.0.0 --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')" = "$GITHUB_SHA"
+          gh release upload v1.0.0 zaad/ios/build/ZAAD-iOS.ipa
       - uses: actions/upload-artifact@v6
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'alpha-2' }}
         with:
           name: zaad-ios-device-unsigned
           path: zaad/ios/build/ZAAD-iOS.ipa

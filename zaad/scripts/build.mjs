@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import { auditedEntries } from './audit.mjs';
 import { loadQuran, quranSource } from './quran.mjs';
+import { buildCorpus } from './corpus.mjs';
 import { loadTafseer } from './tafseer.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -20,6 +21,7 @@ for (const entry of entries) {
     throw new Error('Tanzil entry does not match its pinned verse: ' + entry.id);
   }
 }
+const corpus = await buildCorpus(quran, entries);
 const tafseer = await loadTafseer(quran);
 const reciters = await load('reciters');
 if (reciters.some(record => !/^https:\/\/cdn\.mp3quran\.net\/audio\/[a-z0-9-]+\/r\d+\/$/.test(record.url) ||
@@ -41,7 +43,7 @@ await build({
   entryPoints: ['web/app.js'],
   outfile: new URL('app.js', dist).pathname,
   alias: { adhan: new URL('node_modules/adhan/lib/esm/Adhan.js', root).pathname },
-  define: { ZAAD_ENTRIES: JSON.stringify(entries), ZAAD_VERSION: JSON.stringify(version), ZAAD_QURAN: JSON.stringify(quran), ZAAD_RECITERS: JSON.stringify(reciters) },
+  define: { ZAAD_ENTRIES: JSON.stringify([...entries, ...corpus.cards]), ZAAD_QUIZ: JSON.stringify(corpus.quiz), ZAAD_READING: JSON.stringify(corpus.reading), ZAAD_VERSION: JSON.stringify(version), ZAAD_QURAN: JSON.stringify(quran), ZAAD_RECITERS: JSON.stringify(reciters) },
   banner: { js: '/*\n' + tanzilNotice + '\n*/' },
   bundle: true,
   format: 'iife',

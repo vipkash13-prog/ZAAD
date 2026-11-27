@@ -4,6 +4,13 @@ import { knownCities, getPlace, findCities, nearby } from './city-picker.js';
 import { dateIn, dayTimes, formatTime, PRAYER_AR, PRAYER_ORDER, SALAH_ORDER } from '../../lib/prayer-calc.ts';
 
 const entries = ZAAD_ENTRIES;
+const companions = ['companions', 'الصحابة', '◈'];
+const readingEntries = ZAAD_READING.map(([number, ayah]) => {
+  const surah = surahs[number - 1];
+  const entry = verseEntry(surah, ayah - 1);
+  return { ...entry, id: 'reading-' + entry.id, section: 'reading',
+    title: `ما معنى الآية ${ayah.toLocaleString('ar')} من سورة ${surah.arabic}؟` };
+});
 const sections = [
   ['quran','القرآن الكريم','▱'], ['hadith','الأحاديث النبوية','▤'], ['quiz','المسابقات الدينية','♜'],
   ['qa','الأسئلة والأجوبة','؟'], ['dhikr','الأدعية والأذكار','♧'], ['prophets','قصص الأنبياء','△'],
@@ -79,8 +86,12 @@ function entryCard(entry) {
     updateSave();
     if (location.hash === '#saved') { render(); $('view-title').focus(); }
   };
-  card.append(element('h3', entry.title), element('p', entry.text), sourceLink(entry), save);
-  if (entry.id.startsWith('verse-')) card.append(tafseerDetail(entry));
+  card.append(element('h3', entry.title),
+    ...(entry.passages ?? [entry.text]).map(text => element('p', text)),
+    sourceLink(entry), save);
+  if (entry.id.startsWith('verse-') || entry.section === 'reading') {
+    card.append(tafseerDetail(entry.section === 'reading' ? { id: entry.id.slice(8) } : entry));
+  }
 
   return card;
 }
@@ -279,13 +290,26 @@ function quiz() {
     entries.filter(entry => new URL(entry.url).hostname === 'sunnah.com'),
   ].map(group => [...new Map(group.map(entry => [entry.reference, entry])).values()])
     .filter(group => group.length >= 3);
-  const questions = groups.flatMap(group => group.map((entry, position) => ({
+  const sourceQuestions = groups.flatMap(group => group.map((entry, position) => ({
     entry,
     options: [entry, group[(position + 1) % group.length], group[(position + 2) % group.length]]
       .sort((left, right) => left.reference.localeCompare(right.reference, 'ar')),
   })));
   const panel = element('article', null, 'entry');
-  const prompt = element('h3', 'ما مرجع هذا النص؟');
+  const selector = element('select');
+  const batchSize = 20;
+  const names = new Intl.NumberFormat('ar');
+  for (let first = 0; first < ZAAD_QUIZ.length; first += batchSize) {
+    const option = element('option', `القرآن · ${names.format(first + 1)}–${names.format(first + batchSize)}`);
+    option.value = String(first);
+    selector.append(option);
+  }
+  const sourceOption = element('option', 'مراجع البطاقات والأحاديث');
+  sourceOption.value = 'sources';
+  selector.append(sourceOption);
+  const label = element('label', 'جولة المسابقة ');
+  label.append(selector);
+  const prompt = element('h3', 'في أي سورة وردت هذه الآية؟');
   const question = element('p');
   const choices = element('div', null, 'choices');
   const status = element('p');
@@ -293,6 +317,27 @@ function quiz() {
   const next = element('button', 'السؤال التالي');
   let index = 0;
   let score = 0;
+  const round = () => {
+    if (selector.value === 'sources') return sourceQuestions;
+    const first = Number(selector.value);
+    return ZAAD_QUIZ.slice(first, first + batchSize).map(([number, ayah], offset) => {
+      const surah = surahs[number - 1];
+      const entry = verseEntry(surah, ayah - 1);
+      entry.reference = `سورة ${surah.arabic} · ${names.format(ayah)}`;
+      const options = [0, 1 + (first + offset) % 112, 113].map(step => {
+        const option = surahs[(number - 1 + step) % surahs.length];
+        return { id: option.n, reference: option.arabic };
+      }).sort((a, b) => a.reference.localeCompare(b.reference, 'ar'));
+      return { entry, options, answer: number };
+    });
+  };
+  let questions = round();
+  selector.onchange = () => {
+    questions = round();
+    index = 0;
+    score = 0;
+    show(false);
+  };
   function show(focus) {
     const current = questions[index];
     if (!current) {
@@ -304,8 +349,8 @@ function quiz() {
       next.focus();
       return;
     }
-    const { entry, options } = current;
-    prompt.textContent = 'ما مرجع هذا النص؟';
+    const { entry, options, answer = entry.id } = current;
+    prompt.textContent = selector.value === 'sources' ? 'ما مرجع هذا النص؟' : 'في أي سورة وردت هذه الآية؟';
     question.textContent = entry.text;
     status.textContent = '';
     next.textContent = 'السؤال التالي';
@@ -313,7 +358,7 @@ function quiz() {
     choices.replaceChildren(...options.map(option => {
       const button = element('button', option.reference);
       button.onclick = () => {
-        const correct = option.id === entry.id;
+        const correct = option.id === answer;
         if (correct) score++;
         status.replaceChildren(document.createTextNode(correct ? 'إجابة صحيحة. ' : 'الإجابة الصحيحة: '), sourceLink(entry));
         for (const choice of choices.children) choice.disabled = true;
@@ -331,7 +376,7 @@ function quiz() {
     } else index++;
     show(true);
   };
-  panel.append(prompt, question, choices, status, next);
+  panel.append(label, prompt, question, choices, status, next);
   show(false);
   return panel;
 }
@@ -343,8 +388,8 @@ function render() {
   const route = location.hash.slice(1);
   const isSearch = route.startsWith('search=');
   const page = isSearch ? 'search' : route.split('/')[0];
-  const section = sections.find(([id]) => id === page);
-  const otherTitles = new Map([['search','نتائج البحث'], ['saved','المفضلة'], ['about','حول زاد']]);
+  const section = [...sections, companions].find(([id]) => id === page);
+  const otherTitles = new Map([['search','نتائج البحث'], ['saved','المفضلة'], ['about','حول زاد'], ['reading','أسئلة قراءة القرآن']]);
   const title = section?.[1] ?? otherTitles.get(page);
   document.body.classList.toggle('inner-page', Boolean(title));
   $('home').hidden = Boolean(title);
@@ -355,7 +400,17 @@ function render() {
   }
   if (!title) return;
   $('view-title').textContent = title;
+  const count = $('result-count');
+  count.textContent = '';
+  const showCount = (number, label) => {
+    count.textContent = new Intl.NumberFormat('ar').format(number) + ' ' + label;
+  };
+  const verseCount = surahs.reduce((total, surah) => total + surah.verses.length, 0);
   const result = $('results');
+  if (page === 'quran') showCount(verseCount, 'آية في ' + surahs.length.toLocaleString('ar') + ' سورة');
+  if (page === 'tafseer') showCount(verseCount, 'آية مفسّرة');
+  if (page === 'prayer') showCount(PRAYER_ORDER.length, 'مواقيت يومية');
+  if (page === 'quiz') showCount(ZAAD_QUIZ.length, 'سؤال قرآني في بنك المسابقات');
   if (page === 'prayer') result.replaceChildren(prayerCard(), cityPicker(), reminderPanel(), ...entries.filter(entry => entry.section === 'adhan').map(entryCard));
   else if (page === 'quran') result.replaceChildren(quranReader(route));
   else if (page === 'tafseer') result.replaceChildren(quranReader(route, 'tafseer'),
@@ -368,20 +423,43 @@ function render() {
     data.href = './DATA-LICENSES.txt';
     result.replaceChildren(element('p', 'ZAAD | زاد · v' + ZAAD_VERSION), element('p', 'مجاني وبدون إعلانات.'), license, element('br'), data);
   } else {
+    const search = new URLSearchParams(route);
     let query = '';
     if (isSearch) {
-      query = new URLSearchParams(route).get('search') ?? '';
+      query = search.get('search') ?? '';
       $('query').value = query;
     }
-    const found = entries.filter(entry => {
-      if (isSearch) return normalize(query) && normalize(entry.title + ' ' + entry.text + ' ' + entry.reference).includes(normalize(query));
+    const pool = isSearch || ['qa', 'reading', 'saved'].includes(page) ? [...entries, ...readingEntries] : entries;
+    const found = pool.filter(entry => {
+      if (isSearch) return normalize(query) && normalize([entry.title, ...(entry.passages ?? [entry.text]), entry.reference].join(' ')).includes(normalize(query));
       if (page === 'saved') return saved.has(entry.id);
-      if (page === 'qa') return entry.section === 'qa' || entry.title.endsWith('؟');
+      if (page === 'qa') return ['qa', 'reading'].includes(entry.section) || entry.title.endsWith('؟');
       return page === 'more' || entry.section === page;
     });
-    if (isSearch) found.push(...findVerses(query, normalize));
+    if (isSearch) found.push(...findVerses(query, normalize, verseCount));
+    showCount(found.length, isSearch ? 'نتيجة' : 'مادة');
     if (page === 'saved') found.push(...[...saved].map(verseFromId).filter(Boolean));
-    result.replaceChildren(...found.map(entryCard));
+    const linkedSections = [];
+    if (page === 'more') linkedSections.push(sectionLink(companions));
+    if (page === 'qa') linkedSections.push(sectionLink(['reading', 'أسئلة قراءة القرآن', '▱']));
+    const size = 30;
+    const lastPage = Math.max(1, Math.ceil(found.length / size));
+    const requested = isSearch ? search.get('page') : route.split('/')[1];
+    const pageNumber = Math.min(lastPage, Math.max(1, Math.trunc(Number(requested)) || 1));
+    const pageRoute = number => {
+      if (!isSearch) return `${page}/${number}`;
+      return new URLSearchParams({ search: query, page: number }).toString();
+    };
+    const first = (pageNumber - 1) * size;
+    result.replaceChildren(...linkedSections, ...found.slice(first, first + size).map(entryCard));
+    if (lastPage > 1) {
+      const pager = element('nav', null, 'choices');
+      pager.setAttribute('aria-label', 'صفحات النتائج');
+      if (pageNumber > 1) pager.append(sectionLink([pageRoute(pageNumber - 1), 'الصفحة السابقة', '‹']));
+      pager.append(element('span', `${pageNumber} / ${lastPage}`));
+      if (pageNumber < lastPage) pager.append(sectionLink([pageRoute(pageNumber + 1), 'الصفحة التالية', '›']));
+      result.append(pager);
+    }
     if (!found.length) result.append(element('p', isSearch ? 'لم نجد نتائج مطابقة.' :
       page === 'saved' ? 'المفضلة فارغة.' : 'هذا القسم ينتظر نشر مواد موثقة.'));
   }
