@@ -81,6 +81,12 @@ async function ready(page, condition) {
   throw new Error('WebView condition timed out: ' + condition);
 }
 assert.match(adb('shell','pm','list','features'), /android.software.leanback/);
+// The TV image's launcher keeps raising a first-run dialog over other apps; mark setup complete
+// and disable the launcher so the emulated DPAD reaches ZAAD.
+for (const command of [['settings','put','secure','tv_user_setup_complete','1'], ['settings','put','global','device_provisioned','1'],
+  ['settings','put','secure','user_setup_complete','1'], ['pm','disable-user','--user','0','com.google.android.tvlauncher']]) {
+  try { console.log(command.join(' '), '→', adbSteady('shell', ...command)); } catch (error) { console.log(command.join(' '), 'failed:', error.message.split('\n')[1]); }
+}
 console.log('Installing alpha.1 TV build:', adbSteady('install', baseline));
 let savedBefore;
 let page = await connect();
@@ -104,7 +110,6 @@ try {
   // The TV image's launcher can raise a first-run dialog over the app; bring ZAAD to the front
   // so the DPAD key events reach it, and confirm it holds the window focus.
   for (let attempt = 0; attempt < 10; attempt++) {
-    adbSteady('shell','am','force-stop','com.google.android.tvlauncher');
     adbSteady('shell','am','start','-W','-n',packageId + '/.MainActivity');
     await delay(2000);
     if (/mCurrentFocus=.*org\.zaad\.app/.test(adbSteady('shell','dumpsys','window'))) break;
