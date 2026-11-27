@@ -1,4 +1,4 @@
-// "Contact us" page and the error-report form, relayed by the ZAAD Worker to zaad.sadaqah@gmail.com.
+// "Contact us" page and the error-report form, relayed by the ZAAD Worker to zaad.islamic@outlook.sa.
 import { element } from './library.js';
 
 export const NOTICE = [
