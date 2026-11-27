@@ -80,10 +80,10 @@ try {
   await delay(7500); // WebView batches its Local Storage database writes.
 } finally { page.close(); }
 console.log('Installing alpha.2 with adb install -r:', adb('install','-r',candidate));
-assert.match(adb('shell','dumpsys','package',packageId), /versionCode=1000003\b/);
+assert.match(adb('shell','dumpsys','package',packageId), /versionCode=1000005\b/);
 page = await connect();
 try {
-  await ready(page, 'document.body.classList.contains("tv") && document.querySelectorAll(".tile").length === 14');
+  await ready(page, 'document.body.classList.contains("tv") && document.querySelectorAll(".tile").length === 15');
   console.log('alpha.2 TV home rendered');
   assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), ['ease']);
   await page.eval('document.activeElement.blur()');

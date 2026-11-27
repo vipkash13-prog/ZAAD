@@ -1,30 +1,29 @@
 name: ZAAD builds
 
+# No upload-artifact steps: the account's Actions artifact storage is full.
+# Each job builds the audited web bundle itself; binaries go to the GitHub Release.
+
 on:
   push:
     branches: [main, alpha-2]
+    paths-ignore: ['zaad/sources/raw/**']
   pull_request:
   workflow_dispatch:
     inputs:
-      verify_private_web:
-        description: Test the deployed preview using WebKit with iPhone settings
-        type: boolean
-        default: false
-      deploy_private_web:
-        description: Deploy the Cloudflare preview with direct downloads
-        type: boolean
-        default: false
-      sign_android:
-        description: Build release APKs with the ZAAD production certificate
+      publish:
+        description: Sign, test and publish v1.1.0 (APKs, IPA, Cloudflare downloads)
         type: boolean
         default: false
 
 permissions:
   contents: read
 
+env:
+  RELEASE_TAG: v1.1.0
+  PREVIOUS_TAG: v1.0.0
+
 jobs:
   web:
-    if: ${{ !inputs.verify_private_web && !inputs.deploy_private_web && !inputs.sign_android }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -35,150 +34,23 @@ jobs:
           cache-dependency-path: zaad/package-lock.json
       - run: npm ci --prefix zaad
       - run: npm test --prefix zaad
+      - run: node --test zaad/deploy/cloudflare/worker.test.mjs
       - run: npm run build --prefix zaad
-      - uses: actions/upload-artifact@v6
-        with:
-          name: zaad-web
-          path: zaad/dist
-          if-no-files-found: error
-
-  android:
-    if: ${{ !cancelled() && !inputs.deploy_private_web && !inputs.verify_private_web && (needs.web.result == 'success' || inputs.sign_android) }}
-    needs: web
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
-        if: ${{ !inputs.sign_android }}
-        with:
-          name: zaad-web
-          path: zaad/dist
-      - uses: actions/setup-node@v6
-        if: ${{ inputs.sign_android }}
-        with:
-          node-version: 24
-      - name: Build and test bundled content for signed Android packages
-        if: ${{ inputs.sign_android }}
-        run: |
-          npm ci --prefix zaad
-          npm test --prefix zaad
-          npm run build --prefix zaad
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '8.10.2'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platforms;android-35 build-tools;35.0.0'
-      - name: Build test APKs
-        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.sign_android }}
-        working-directory: zaad/android
-        run: gradle --no-daemon assemblePhoneDebug assembleTvDebug assemblePhoneRelease assembleTvRelease
-      - name: Build and verify signed APKs
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_android }}
-        working-directory: zaad/android
+      - name: Exercise every section in Chrome (desktop, phone, 4K TV, offline)
         env:
-          ZAAD_ANDROID_KEYSTORE_BASE64: ${{ secrets.ZAAD_ANDROID_KEYSTORE_BASE64 }}
-          ZAAD_ANDROID_PASSWORD: ${{ secrets.ZAAD_ANDROID_PASSWORD }}
-        run: |
-          set -euo pipefail
-          umask 077
-          case "$GITHUB_REF" in refs/heads/main|refs/heads/alpha-2) ;; *) exit 1 ;; esac
-          : "${ZAAD_ANDROID_KEYSTORE_BASE64:?Missing ZAAD_ANDROID_KEYSTORE_BASE64}"
-          : "${ZAAD_ANDROID_PASSWORD:?Missing ZAAD_ANDROID_PASSWORD}"
-          ZAAD_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/zaad-release.XXXXXX.p12")"
-          export ZAAD_KEYSTORE_PATH
-          trap 'rm -f "$ZAAD_KEYSTORE_PATH"' EXIT
-          printf '%s' "$ZAAD_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ZAAD_KEYSTORE_PATH"
-          unset ZAAD_ANDROID_KEYSTORE_BASE64
-          gradle --no-daemon assemblePhoneRelease assembleTvRelease
-          expected="$(openssl x509 -in release-cert.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          for flavor in phone tv; do
-            apk="app/build/outputs/apk/$flavor/release/app-$flavor-release.apk"
-            actual="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-            test "$actual" = "$expected"
-            listing="$(unzip -Z1 "$apk")"
-            if grep -qE '^lib/' <<< "$listing"; then
-              grep -qE '^lib/armeabi-v7a/' <<< "$listing"
-              grep -qE '^lib/arm64-v8a/' <<< "$listing"
-            else
-              printf '%s APK has no native libraries and supports both ARM ABIs.\n' "$flavor"
-            fi
-            printf '%s certificate SHA-256 %s\n' "$flavor" "$actual"
-          done
-      - name: Upload signed Android packages to the v1.0.0 release
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'alpha-2' && inputs.sign_android }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(gh release view v1.0.0 --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')" = "$GITHUB_SHA"
-          mkdir -p "$RUNNER_TEMP/zaad-release"
-          for flavor in tv phone; do
-            name=ZAAD-TV.apk
-            [[ "$flavor" != phone ]] || name=ZAAD-Mobile.apk
-            apk="zaad/android/app/build/outputs/apk/$flavor/release/app-$flavor-release.apk"
-            badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")"
-            grep -q "^package: name='org.zaad.app' versionCode='1000004' versionName='1.0.0'" <<< "$badging"
-            cp "$apk" "$RUNNER_TEMP/zaad-release/$name"
-          done
-          gh release upload v1.0.0 "$RUNNER_TEMP/zaad-release/ZAAD-TV.apk" "$RUNNER_TEMP/zaad-release/ZAAD-Mobile.apk"
-      - uses: actions/upload-artifact@v6
-        if: ${{ !inputs.sign_android }}
-        with:
-          name: zaad-android-debug
-          path: zaad/android/app/build/outputs/apk/**/debug/*.apk
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        if: ${{ !inputs.sign_android || github.ref_name != 'alpha-2' }}
-        with:
-          name: zaad-android-${{ inputs.sign_android && 'signed' || 'unsigned' }}
-          path: zaad/android/app/build/outputs/apk/**/release/*.apk
-          if-no-files-found: error
-
-  ios:
-    if: ${{ !inputs.deploy_private_web }}
-    needs: web
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
-        with:
-          name: zaad-web
-          path: zaad/dist
-      - run: brew install xcodegen
-      - name: Build iOS Simulator app
-        working-directory: zaad/ios
-        run: |
-          xcodegen generate
-          xcodebuild -project ZAAD.xcodeproj -scheme ZAAD -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/ZAAD.app build/ZAAD-iOS-Simulator.zip
-      - uses: actions/upload-artifact@v6
-        with:
-          name: zaad-ios-simulator
-          path: zaad/ios/build/ZAAD-iOS-Simulator.zip
-          if-no-files-found: error
+          ZAAD_BROWSER: /usr/bin/google-chrome
+        run: node zaad/scripts/browser-check.mjs
 
   tv-emulator:
-    if: ${{ github.ref_name == 'alpha-2' && !inputs.deploy_private_web }}
-    needs: [web, android]
+    needs: web
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/checkout@v6
         with:
-          ref: 8fabea73d082110b2ad253225364a4cf839e7478
-          path: alpha1
-      - uses: actions/download-artifact@v7
-        with:
-          name: zaad-web
-          path: zaad/dist
+          ref: ${{ env.PREVIOUS_TAG }}
+          path: baseline
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -192,111 +64,193 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - name: Build alpha.1 web
+      - name: Build v1.0.0 and current TV debug APKs with one signing identity
         run: |
-          npm ci --prefix alpha1/zaad
-          npm run build --prefix alpha1/zaad
-      - uses: actions/download-artifact@v7
-        if: ${{ inputs.sign_android }}
-        with:
-          name: zaad-android-signed
-          path: signed-candidates
-      - name: Build signed alpha.1 for upgrade test
-        if: ${{ inputs.sign_android }}
-        env:
-          ZAAD_ANDROID_KEYSTORE_BASE64: ${{ secrets.ZAAD_ANDROID_KEYSTORE_BASE64 }}
-          ZAAD_ANDROID_PASSWORD: ${{ secrets.ZAAD_ANDROID_PASSWORD }}
-        run: |
-          set -euo pipefail
-          umask 077
-          : "${ZAAD_ANDROID_KEYSTORE_BASE64:?Missing ZAAD_ANDROID_KEYSTORE_BASE64}"
-          : "${ZAAD_ANDROID_PASSWORD:?Missing ZAAD_ANDROID_PASSWORD}"
-          export ZAAD_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/zaad-previous.XXXXXX.p12")"
-          trap 'rm -f "$ZAAD_KEYSTORE_PATH"' EXIT
-          printf '%s' "$ZAAD_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ZAAD_KEYSTORE_PATH"
-          unset ZAAD_ANDROID_KEYSTORE_BASE64
-          gradle --no-daemon -p alpha1/zaad/android assemblePhoneRelease assembleTvRelease
-          bash zaad/scripts/android-probe/build.sh "$RUNNER_TEMP/zaad-upgrade-probe.apk"
-      - name: Build both versions with the same CI debug signing identity
-        if: ${{ !inputs.sign_android }}
-        run: |
-          gradle --no-daemon -p alpha1/zaad/android assembleTvDebug
+          npm ci --prefix baseline/zaad && npm run build --prefix baseline/zaad
+          npm ci --prefix zaad && npm run build --prefix zaad
+          gradle --no-daemon -p baseline/zaad/android assembleTvDebug
           gradle --no-daemon -p zaad/android assembleTvDebug
-      - name: Configure emulator acceleration
-        id: acceleration
+      - name: Enable KVM
         run: |
-          if [[ -c /dev/kvm ]]; then
-            sudo chmod a+rw /dev/kvm
-            echo 'disabled=false' >> "$GITHUB_OUTPUT"
-          else
-            echo 'KVM is unavailable; attempting software emulation.'
-            echo 'disabled=true' >> "$GITHUB_OUTPUT"
-          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: ${{ inputs.sign_android && 'google_apis' || 'android-tv' }}
-          arch: ${{ inputs.sign_android && 'x86_64' || 'x86' }}
-          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disabled }}
-          emulator-boot-timeout: 420
+          target: android-tv
+          arch: x86
+          emulator-boot-timeout: 600
           ram-size: 3072M
-          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
-          script: >-
-            ${{ inputs.sign_android
-              && 'python3 zaad/scripts/signed-upgrade.py alpha1/zaad/android/app/build/outputs/apk signed-candidates "$RUNNER_TEMP/zaad-upgrade-probe.apk"'
-              || 'node zaad/scripts/tv-check.mjs alpha1/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk' }}
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          script: node zaad/scripts/tv-check.mjs baseline/zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk zaad/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk
 
-
-  private-web:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'alpha-2' && inputs.deploy_private_web && !inputs.sign_android }}
+  prepare-release:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == 'alpha-2' }}
+    needs: web
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Create the draft release at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$(gh release view "$RELEASE_TAG" --json databaseId --jq .databaseId)" -f target_commitish="$GITHUB_SHA" >/dev/null
+          else
+            gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "ZAAD 1.1.0" --notes-file zaad/RELEASE-NOTES.md
+          fi
+
+  android:
+    needs: [web, prepare-release]
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: npm ci --prefix zaad
-      - run: npm test --prefix zaad
-      - run: npm run build --prefix zaad
-      - run: node --test zaad/deploy/cloudflare/worker.test.mjs
+      - run: npm ci --prefix zaad && npm run build --prefix zaad
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.10.2'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Build unsigned release APKs (pushes and pull requests)
+        if: ${{ !inputs.publish }}
+        working-directory: zaad/android
+        run: gradle --no-daemon assemblePhoneRelease assembleTvRelease
+      - name: Build and verify APKs signed with the original ZAAD certificate
+        if: ${{ inputs.publish }}
+        working-directory: zaad/android
+        env:
+          ZAAD_ANDROID_KEYSTORE_BASE64: ${{ secrets.ZAAD_ANDROID_KEYSTORE_BASE64 }}
+          ZAAD_ANDROID_PASSWORD: ${{ secrets.ZAAD_ANDROID_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ZAAD_ANDROID_KEYSTORE_BASE64:?Missing ZAAD_ANDROID_KEYSTORE_BASE64}"
+          : "${ZAAD_ANDROID_PASSWORD:?Missing ZAAD_ANDROID_PASSWORD}"
+          ZAAD_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/zaad-release.XXXXXX.p12")"
+          export ZAAD_KEYSTORE_PATH
+          trap 'rm -f "$ZAAD_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ZAAD_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ZAAD_KEYSTORE_PATH"
+          unset ZAAD_ANDROID_KEYSTORE_BASE64
+          gradle --no-daemon assemblePhoneRelease assembleTvRelease
+          expected="$(openssl x509 -in release-cert.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          mkdir -p "$RUNNER_TEMP/out"
+          for flavor in phone tv; do
+            apk="app/build/outputs/apk/$flavor/release/app-$flavor-release.apk"
+            actual="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+            test "$actual" = "$expected"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -q "^package: name='org.zaad.app' versionCode='1000005' versionName='1.1.0'"
+            if unzip -Z1 "$apk" | grep -qE '^lib/'; then
+              unzip -Z1 "$apk" | grep -qE '^lib/armeabi-v7a/'
+              unzip -Z1 "$apk" | grep -qE '^lib/arm64-v8a/'
+            fi
+            name=ZAAD-TV.apk; [ "$flavor" = tv ] || name=ZAAD-Mobile.apk
+            cp "$apk" "$RUNNER_TEMP/out/$name"
+            echo "$name: certificate $actual; no native libraries, so it installs on armeabi-v7a and arm64-v8a"
+          done
+          gh release download "$PREVIOUS_TAG" --dir "$RUNNER_TEMP/previous" --pattern 'ZAAD-*.apk'
+      - name: Enable KVM
+        if: ${{ inputs.publish }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Update v1.0.0 in place on an emulator (same signature, data kept)
+        if: ${{ inputs.publish }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          script: bash zaad/scripts/upgrade-check.sh "$RUNNER_TEMP/previous" "$RUNNER_TEMP/out"
+      - name: Upload signed APKs to the draft release
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/out/ZAAD-TV.apk" "$RUNNER_TEMP/out/ZAAD-Mobile.apk" --clobber
+
+  ios:
+    needs: [web, prepare-release]
+    if: ${{ !cancelled() && needs.web.result == 'success' && (github.event_name != 'push' || github.ref_name == 'main') }}
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --prefix zaad && npm run build --prefix zaad
+      - run: brew install xcodegen
+      - name: Build the unsigned arm64 iPhone package
+        working-directory: zaad/ios
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          xcodebuild -project ZAAD.xcodeproj -scheme ZAAD -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          app=build/Build/Products/Release-iphoneos/ZAAD.app
+          test "$(xcrun lipo -archs "$app/ZAAD")" = arm64
+          test -f "$app/dist/index.html" && test -f "$app/dist/data/quiz.json"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 1.1.0
+          mkdir -p build/ipa/Payload && ditto "$app" build/ipa/Payload/ZAAD.app
+          (cd build/ipa && ditto -c -k --keepParent Payload ../ZAAD-iOS.ipa)
+          unzip -tq build/ZAAD-iOS.ipa
+      - name: Upload the IPA to the draft release
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" zaad/ios/build/ZAAD-iOS.ipa --clobber
+
+  publish:
+    if: ${{ inputs.publish && github.ref_name == 'alpha-2' }}
+    needs: [android, ios, tv-emulator]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --prefix zaad && npm run build --prefix zaad
       - run: cp -a zaad/dist zaad/deploy/cloudflare/assets
-      - name: Stage downloads from the verified v1.0.0 release
+      - name: Stage the release binaries after checking their digests
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.0" --jq .object.sha)" = "$GITHUB_SHA"
           mkdir -p "$RUNNER_TEMP/zaad-release-assets"
-          gh release download v1.0.0 --dir "$RUNNER_TEMP/zaad-release-assets" \
+          gh release download "$RELEASE_TAG" --dir "$RUNNER_TEMP/zaad-release-assets" \
             --pattern ZAAD-TV.apk --pattern ZAAD-Mobile.apk --pattern ZAAD-iOS.ipa
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.0.0" --jq '.assets[] | [.name, .digest] | @tsv' \
-            > "$RUNNER_TEMP/zaad-release-assets/digests.tsv"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$(gh release view "$RELEASE_TAG" --json databaseId --jq .databaseId)" \
+            --jq '.assets[] | [.name, .digest] | @tsv' > "$RUNNER_TEMP/zaad-release-assets/digests.tsv"
           bash zaad/deploy/cloudflare/stage-downloads.sh
-      - name: Deploy and verify public app and direct downloads
+      - name: Deploy and verify the public site and direct downloads
         working-directory: zaad/deploy/cloudflare
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: 'false'
         run: bash deploy.sh
-
-
-  private-webkit:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'alpha-2' && inputs.verify_private_web && !inputs.deploy_private_web && !inputs.sign_android }}
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: zaad/package-lock.json
-      - run: npm ci --prefix zaad
-      - run: node zaad/node_modules/playwright-core/cli.js install webkit
-      - name: Test public preview in mobile WebKit
+      - name: Publish the release
         env:
-          ZAAD_PREVIEW_URL: https://zaad-private-preview.vipkash13.workers.dev/
-        run: node zaad/deploy/cloudflare/check-mobile.mjs
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$RELEASE_TAG" --draft=false --latest

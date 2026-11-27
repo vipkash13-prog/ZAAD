@@ -23,7 +23,7 @@ export default {
     }
     const path = url.pathname;
     const download = downloads.get(path);
-    if (!download && !publicPaths.has(path)) {
+    if (!download && !publicPaths.has(path) && !/^\/data\/[a-z0-9-]+\.json$/.test(path)) {
       return new Response('Not found.', {status:404, headers:responseHeaders});
     }
     if (!['GET', 'HEAD'].includes(request.method)) {

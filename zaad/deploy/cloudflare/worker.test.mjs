@@ -46,3 +46,12 @@ test('downloads are direct attachments without credentials', async () => {
   }
   assert.equal(requests, 6);
 });
+
+test('library data files are public, other paths under data are not', async () => {
+  const env = {ASSETS:{async fetch() { return new Response('{}'); }}};
+  assert.equal((await worker.fetch(new Request(origin + '/data/quiz.json'), env)).status, 200);
+  assert.equal((await worker.fetch(new Request(origin + '/data/hadith-bukhari.json'), env)).status, 200);
+  for (const path of ['/data/', '/data/QUIZ.json', '/data/x.json.gz', '/data/a/b.json']) {
+    assert.equal((await worker.fetch(new Request(origin + path), env)).status, 404);
+  }
+});

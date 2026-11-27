@@ -10,7 +10,19 @@ self.addEventListener('activate', event => event.waitUntil(caches.keys().then(ke
 ).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== location.origin || !shellPaths.has(url.pathname)) return;
+  if (event.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (/\/data\/[a-z0-9-]+\.json$/.test(url.pathname)) {
+    // Library data is cached on first use so opened books stay readable offline.
+    event.respondWith(caches.open(cacheName).then(async cache => {
+      const hit = await cache.match(event.request);
+      if (hit) return hit;
+      const response = await fetch(event.request);
+      if (response.ok) cache.put(event.request, response.clone());
+      return response;
+    }));
+    return;
+  }
+  if (!shellPaths.has(url.pathname)) return;
   event.respondWith(caches.open(cacheName).then(async cache => {
     if (event.request.mode === 'navigate') {
       return (await cache.match('./')) || fetch(event.request);

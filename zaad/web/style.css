@@ -78,3 +78,26 @@ body.tv .tile:focus{color:#fff5d8;background:#285a45}
 .tafseer{margin-top:.75rem;border-top:1px solid var(--edge);padding-top:.55rem}.tafseer summary{cursor:pointer;color:var(--gold);padding:.35rem}.tafseer p{white-space:pre-wrap}
 .reader .tafseer p{font-size:1rem}.reader .footnote{opacity:.8}.recitation audio{display:block;width:min(100%,30rem);margin:.5rem 0}
 body.tv summary:focus{outline:.22rem solid #ffe5a7;outline-offset:.1rem}
+/* Libraries, quiz and Q&A */
+.row{display:block;margin:.35rem 0;padding:.8rem 1rem;min-height:2.75rem;border:1px solid var(--edge);border-radius:.6rem;background:var(--panel);color:var(--text);text-decoration:none;line-height:1.6}
+.row:hover,.row:focus-visible{border-color:var(--gold);background:#1b4a3c}
+.back{display:inline-block;margin:.3rem 0 .6rem;color:var(--gold)}
+.tile.book{display:flex;flex-direction:column;gap:.3rem;padding:1rem;text-align:start}.tile.book small{opacity:.8}
+#results:has(> .tile.book){display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.7rem}
+.pager{align-items:center;justify-content:center;margin:.8rem 0}
+.filter{display:flex;gap:.5rem;margin:.6rem 0}.filter input{flex:1;min-width:0;padding:.65rem .8rem;border-radius:.5rem;border:1px solid var(--edge);background:var(--deep);color:var(--text);font:inherit}
+.loading,.note{opacity:.85;font-size:.92em}.grade{color:var(--gold);font-size:.92em}
+.entry.hadith p,.reader-text p,.entry.dhikr p,.qa .answer p{line-height:2;text-align:justify}
+.reader-text h4,.entry.hadith h4{color:var(--gold);margin:.2rem 0 .6rem}
+.qa summary{cursor:pointer;font-weight:700;line-height:1.8;padding:.2rem 0}.qa .answer{border-top:1px solid var(--edge);margin-top:.6rem;padding-top:.4rem}
+.counter{margin-top:.4rem;min-width:9rem}
+.quiz-setup label{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.55rem 0}.quiz-setup select{min-width:12rem}
+.quiz-meta{color:var(--gold);font-size:.9em}.quote-text{background:var(--paper);color:var(--ink);padding:.8rem 1rem;border-radius:.5rem;line-height:2}
+.answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.55rem;margin:.8rem 0}
+.answers button{min-height:3rem;text-align:start;line-height:1.5}
+.answers button.right{background:#1f6b49;border-color:#7fe0a8;color:#fff}.answers button.wrong{background:#6b2525;border-color:#f19a9a;color:#fff}
+.quiz-result .score{font-size:2rem;color:var(--gold);margin:.3rem 0}
+button.primary{background:var(--gold);color:var(--ink);font-weight:700;border-color:var(--gold)}
+.review p{border-bottom:1px solid var(--edge);padding:.4rem 0}
+@media(max-width:700px){.answers{grid-template-columns:1fr}.filter{flex-direction:column}.row{padding:.75rem .8rem}}
+body.tv .row:focus,body.tv .answers button:focus,body.tv summary:focus{outline:.24rem solid #ffe5a7;outline-offset:.13rem;box-shadow:0 0 0 .53rem #147d5f}

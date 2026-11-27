@@ -6,11 +6,11 @@ import { chromium } from 'playwright-core';
 const executablePath = process.env.ZAAD_BROWSER || '/usr/bin/chromium';
 const dist = new URL('../dist/', import.meta.url);
 const mime = {html:'text/html; charset=utf-8', css:'text/css', js:'text/javascript; charset=utf-8',
-  webp:'image/webp', png:'image/png', mp3:'audio/mpeg', webmanifest:'application/manifest+json', txt:'text/plain; charset=utf-8'};
+  webp:'image/webp', png:'image/png', mp3:'audio/mpeg', webmanifest:'application/manifest+json', txt:'text/plain; charset=utf-8', json:'application/json'};
 const server = createServer(async (req, res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   const name = pathname === '/' ? 'index.html' : pathname.slice(1);
-  if (!/^[a-z0-9.\-]+$/i.test(name)) return res.writeHead(404).end();
+  if (!/^(?:data\/)?[a-z0-9.\-]+$/i.test(name)) return res.writeHead(404).end();
   try {
     const bytes = await readFile(new URL(name, dist));
     res.writeHead(200, {'Content-Type':mime[name.split('.').at(-1)] || 'application/octet-stream'}).end(bytes);
@@ -26,12 +26,14 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(base);
   await page.locator('.tile').first().waitFor();
-  assert.equal(await page.locator('.tile').count(), 14);
+  assert.equal(await page.locator('.tile').count(), 15);
   for (const tile of await page.locator('.tile').all()) {
     const href = await tile.getAttribute('href');
     await page.goto(base + href);
     await page.locator('#view-title').waitFor();
+    await page.waitForFunction(() => !document.querySelector('#results .loading'));
     assert.ok((await page.locator('#results').innerText()).trim(), href);
+    assert.doesNotMatch(await page.locator('#results').innerText(), /تعذّر فتح البيانات/, href);
   }
   await page.goto(base + '#quran');
   await page.getByLabel('اختر سورة').selectOption('2');
@@ -55,39 +57,80 @@ try {
   await page.locator('#query').fill('٢:٢٥٥');
   await page.getByRole('button',{name:'بحث',exact:true}).click();
   await page.locator('#results .entry').filter({hasText:'ٱلْقَيُّومُ'}).waitFor();
+  const count = async () => Number((await page.locator('#result-count').innerText()).replace(/[^\d٠-٩]/g, '')
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  // Quiz: setup, categories, levels, points, results.
   await page.goto(base + '#quiz');
-  await page.locator('#results .choices button').first().click();
-  await page.getByRole('button',{name:'السؤال التالي'}).click();
-  assert.match(await page.locator('#result-count').innerText(), /(?:٢٬٠٠٠|2,000)/);
-  const rounds = page.getByLabel('جولة المسابقة');
-  assert.equal(await rounds.locator('option').count(), 101);
-  await rounds.selectOption('1980');
-  assert.equal(await page.locator('#results .choices button').count(), 3);
-  await page.goto(base + '#qa');
-  await page.getByRole('link', {name:'أسئلة قراءة القرآن'}).click();
-  await page.getByRole('heading', {name:'أسئلة قراءة القرآن'}).waitFor();
-  assert.equal(await page.locator('#results .entry').count(), 30);
-  assert.match(await page.locator('#result-count').innerText(), /(?:١٬٠٠٠|1,000)/);
-  await page.locator('.tafseer summary').first().click();
-  await page.getByText(/مجمع الملك فهد.*1.0.1/).first().waitFor();
-  await page.getByRole('link', {name:'الصفحة التالية'}).click();
-  await page.waitForURL('**/#reading/2');
-  const readingTitles = await page.evaluate(async () => {
-    const titles = [];
-    for (let number = 1; number <= 34; number++) {
-      const rendered = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
-      location.hash = 'reading/' + number;
-      await rendered;
-      titles.push(...Array.from(document.querySelectorAll('#results .entry h3'), heading => heading.textContent));
+  await page.getByRole('button', {name:'ابدأ المسابقة'}).waitFor();
+  assert.ok(await count() >= 2000);
+  assert.ok(await page.getByLabel('التصنيف').locator('option').count() >= 10);
+  for (const [category, level] of [['', ''], ['sr', ''], ['hd', '3'], ['dk', ''], ['qr', '1']]) {
+    await page.getByLabel('التصنيف').selectOption(category);
+    await page.getByLabel('المستوى').selectOption(level);
+    await page.getByLabel('عدد الأسئلة').selectOption('10');
+    await page.getByRole('button', {name:'ابدأ المسابقة'}).click();
+    for (let i = 0; i < 10; i++) {
+      const meta = await page.locator('.quiz-meta').innerText();
+      assert.match(meta, new RegExp('السؤال ' + (i + 1).toLocaleString('ar') + ' من'));
+      await page.locator('.answers button').first().click();
+      assert.equal(await page.locator('.answers button.right').count(), 1);
+      assert.ok(await page.locator('.quiz-card a.source').count() >= 1);
+      await page.locator('.quiz-card button.primary').click();
     }
-    return titles;
-  });
-  assert.equal(readingTitles.length, 1000);
-  assert.equal(new Set(readingTitles).size, 1000);
+    await page.locator('.quiz-result .score').waitFor();
+    assert.match(await page.locator('.quiz-result').innerText(), /النقاط/);
+    await page.getByRole('button', {name:'تغيير الإعدادات'}).click();
+  }
+  // Q&A: 1000+ items, categories, search, explanation and source.
+  await page.goto(base + '#qa');
+  await page.locator('.qa').first().waitFor();
+  assert.ok(await count() >= 1000);
+  assert.equal(await page.locator('.qa').count(), 20);
+  await page.locator('.qa summary').first().click();
+  assert.ok(await page.locator('.qa[open] .answer a.source').count() >= 1);
+  await page.getByLabel('التصنيف').selectOption('dk');
+  await page.waitForURL(/c=dk/);
+  await page.locator('.qa').first().waitFor();
+  assert.ok(await count() >= 132);
+  await page.locator('#results .filter input').fill('الصباح');
+  await page.getByRole('button', {name:'بحث', exact:true}).last().click();
+  await page.waitForURL(/q=/);
+  assert.ok(await count() >= 1);
+  // Hadith: every collection opens, a kitab lists hadiths with sources.
+  for (const key of ['bukhari','muslim','abudawud','tirmidhi','nasai','ibnmajah','malik','nawawi','qudsi','dehlawi']) {
+    await page.goto(base + '#hadith/' + key + '/1');
+    await page.locator('.entry.hadith').first().waitFor();
+    assert.ok(await page.locator('.entry.hadith a.source').count() >= 1, key);
+  }
+  await page.goto(base + '#hadith');
+  assert.ok(await count() > 36000);
+  // Hisnul Muslim: 132 chapters and a working repetition counter.
+  await page.goto(base + '#dhikr');
+  await page.locator('#results .row').first().waitFor();
+  assert.equal(await page.locator('#results .row').count(), 132);
+  await page.goto(base + '#dhikr/27');
+  await page.locator('.entry.dhikr').first().waitFor();
+  const counter = page.locator('.counter').first();
+  const before = await counter.innerText();
+  await counter.click();
+  assert.notEqual(await counter.innerText(), before);
+  // Books: prophets, seerah, shamail, companions — contents, chapter text, paging and search.
+  for (const [route, minimum] of [['prophets', 80], ['seerah', 2000], ['shamail', 150], ['companions', 3000]]) {
+    await page.goto(base + '#' + route);
+    await page.locator('#results .row').first().waitFor();
+    assert.ok(await count() >= minimum, route);
+    await page.locator('#results .row').nth(2).click();
+    await page.locator('.reader-text p').first().waitFor();
+    assert.ok((await page.locator('.reader-text').innerText()).length > 80, route);
+    assert.ok(await page.locator('#results a.source').count() >= 1);
+  }
+  await page.goto(base + '#companions');
+  await page.locator('#results .filter input').fill('أبو بكر');
+  await page.getByRole('button', {name:'بحث', exact:true}).last().click();
+  await page.locator('#results .row').first().waitFor();
   await page.goto(base + '#more');
-  await page.locator('#results').getByRole('link', {name:'الصحابة'}).click();
-  await page.getByRole('heading', {name:'الصحابة'}).waitFor();
-  assert.equal(await page.locator('#results .entry').count(), 5);
+  await page.locator('#results').getByRole('link', {name:'الشمائل المحمدية'}).click();
+  await page.locator('#results .row').first().waitFor();
   await page.goto(base + '#prayer');
   await page.getByLabel('ابحث عن مدينة').fill('Jeddah');
   await page.locator('#results .choices button').first().click();
@@ -127,7 +170,7 @@ try {
   await page.goto(base + '#home');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
-  console.log('PASS: 14 tiles; reader, search, favorites, quiz, city, audio, notifications, theme, offline, mobile, 4K keyboard navigation.');
+  console.log('PASS: 15 tiles; quiz 5 rounds, Q&A, 10 hadith books, Hisn, 4 books, reader, search, favorites, city, audio, notifications, theme, offline, mobile, 4K keyboard navigation.');
 } finally {
   await browser.close();
   server.close();
