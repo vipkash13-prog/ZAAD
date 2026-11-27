@@ -5,6 +5,13 @@ umask 077
 : "${CLOUDFLARE_API_TOKEN:?Missing GitHub Secret CLOUDFLARE_API_TOKEN}"
 wrangler() { npm exec --yes --package wrangler@4.168.0 -- wrangler "$@"; }
 output="$(wrangler deploy)"
+if [[ -n "${RESEND_API_KEY:-}" ]]; then
+  # Error reports are emailed through Resend; the key lives only in GitHub and Cloudflare secrets.
+  printf '%s' "$RESEND_API_KEY" | wrangler secret put RESEND_API_KEY >/dev/null
+  echo 'Report email key stored as a Worker secret.'
+else
+  echo 'RESEND_API_KEY is not set; error reports will answer 503 until it is added.'
+fi
 url="$(grep -Eo 'https://zaad-private-preview\.[a-z0-9-]+\.workers\.dev' <<<"$output" | sort -u)"
 [[ "$url" =~ ^https://zaad-private-preview\.[a-z0-9-]+\.workers\.dev$ ]]
 

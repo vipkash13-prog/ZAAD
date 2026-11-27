@@ -15,16 +15,17 @@ const downloads = new Map([
 ]);
 
 
-// Error reports: validated here, then relayed to the project's inbox by FormSubmit (free, no account).
-export const REPORT_INBOX = 'https://formsubmit.co/ajax/zaad.sadaqah@gmail.com';
-const SITE = 'https://zaad-private-preview.vipkash13.workers.dev/';
+// Error reports: validated here, then emailed to the project's inbox through Resend's free plan.
+// FormSubmit was tried first but answers server requests with a bot challenge.
+export const REPORT_API = 'https://api.resend.com/emails';
+export const REPORT_TO = 'zaad.sadaqah@gmail.com';
 const cors = {'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Methods':'POST, OPTIONS',
   'Access-Control-Allow-Headers':'Content-Type', 'Access-Control-Max-Age':'86400'};
 const recent = new Map();
 const json = (status, body) => new Response(JSON.stringify(body), {status, headers:{...responseHeaders, ...cors, 'Content-Type':'application/json; charset=utf-8'}});
 const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
-export async function handleReport(request, fetcher = fetch, now = Date.now()) {
+export async function handleReport(request, env = {}, fetcher = fetch, now = Date.now()) {
   if (request.method === 'OPTIONS') return new Response(null, {status:204, headers:cors});
   if (request.method !== 'POST') return json(405, {ok:false, error:'method'});
   if (Number(request.headers.get('Content-Length') || 0) > 12000) return json(413, {ok:false, error:'size'});
@@ -44,22 +45,27 @@ export async function handleReport(request, fetcher = fetch, now = Date.now()) {
   if (now - (recent.get(sender) || 0) < 60000) return json(429, {ok:false, error:'wait'});
   recent.set(sender, now);
   if (recent.size > 5000) recent.clear();
-  const payload = {
-    _subject: 'زاد · بلاغ عن خطأ · ' + (report.section || 'عام'), _template:'table', _captcha:'false',
-    'القسم': report.section || 'عام', 'وصف الخطأ': report.description, 'مصدر التصحيح': report.source || '—',
-    'الموضع': report.place || '—', 'المنصة': report.platform || '—', 'الإصدار': report.version || '—',
-  };
-  if (report.email) { payload.email = report.email; payload._replyto = report.email; }
-  try {
-    const upstream = await fetcher(REPORT_INBOX, {method:'POST', body:JSON.stringify(payload),
-      headers:{'Content-Type':'application/json', 'Accept':'application/json', 'Origin':SITE.slice(0, -1), 'Referer':SITE}});
-    const raw = await upstream.text();
-    let result = {};
-    try { result = JSON.parse(raw); } catch { /* FormSubmit answered with a page, not JSON */ }
-    if (upstream.ok && String(result.success) === 'true') return json(200, {ok:true});
+  if (!env.RESEND_API_KEY) {
     recent.delete(sender);
-    return json(502, {ok:false, error:'relay', status:upstream.status,
-      message:text(result.message || raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), 300)});
+    return json(503, {ok:false, error:'relay', message:'Email delivery is not configured.'});
+  }
+  const rows = [['القسم', report.section || 'عام'], ['وصف الخطأ', report.description], ['مصدر التصحيح', report.source || '—'],
+    ['بريد المرسل', report.email || '—'], ['الموضع', report.place || '—'], ['المنصة', report.platform || '—'], ['الإصدار', report.version || '—']];
+  const escape = value => value.replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+  const message = {
+    from:'زاد <onboarding@resend.dev>', to:[REPORT_TO], subject:'زاد · بلاغ عن خطأ · ' + (report.section || 'عام'),
+    text:rows.map(([k, v]) => k + ': ' + v).join('\n'),
+    html:'<div dir="rtl"><h2>بلاغ جديد من زاد</h2><table>' + rows.map(([k, v]) =>
+      '<tr><th align="right" valign="top">' + k + '</th><td style="white-space:pre-wrap">' + escape(v) + '</td></tr>').join('') + '</table></div>',
+  };
+  if (report.email) message.reply_to = report.email;
+  try {
+    const upstream = await fetcher(REPORT_API, {method:'POST', body:JSON.stringify(message),
+      headers:{'Content-Type':'application/json', 'Authorization':'Bearer ' + env.RESEND_API_KEY}});
+    const result = await upstream.json().catch(() => ({}));
+    if (upstream.ok && result.id) return json(200, {ok:true});
+    recent.delete(sender);
+    return json(502, {ok:false, error:'relay', status:upstream.status, message:text(result.message || result.name || '', 300)});
   } catch {
     recent.delete(sender);
     return json(502, {ok:false, error:'relay'});
@@ -74,7 +80,7 @@ export default {
       return new Response(null, {status:308, headers:{...responseHeaders, Location:url.href}});
     }
     const path = url.pathname;
-    if (path === '/api/report') return handleReport(request);
+    if (path === '/api/report') return handleReport(request, env);
     const download = downloads.get(path);
     if (!download && !publicPaths.has(path) && !/^\/data\/[a-z0-9-]+\.json$/.test(path)) {
       return new Response('Not found.', {status:404, headers:responseHeaders});
