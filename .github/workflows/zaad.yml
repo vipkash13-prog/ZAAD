@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       verify_private_web:
-        description: Test the deployed private preview using WebKit with iPhone settings
+        description: Test the deployed preview using WebKit with iPhone settings
         type: boolean
         default: false
       deploy_private_web:
-        description: Deploy the password-protected Cloudflare Web preview
+        description: Deploy the Cloudflare preview with protected downloads
         type: boolean
         default: false
       sign_android:
@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   web:
-    if: ${{ !inputs.verify_private_web }}
+    if: ${{ !inputs.verify_private_web && !inputs.deploy_private_web }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -218,7 +218,6 @@ jobs:
 
   private-web:
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'alpha-2' && inputs.deploy_private_web && !inputs.sign_android }}
-    needs: web
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -228,11 +227,11 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - run: npm ci --prefix zaad
+      - run: npm test --prefix zaad
+      - run: npm run build --prefix zaad
       - run: node --test zaad/deploy/cloudflare/worker.test.mjs
-      - uses: actions/download-artifact@v7
-        with:
-          name: zaad-web
-          path: zaad/deploy/cloudflare/assets
+      - run: cp -a zaad/dist zaad/deploy/cloudflare/assets
       - uses: actions/download-artifact@v7
         with:
           github-token: ${{ github.token }}
