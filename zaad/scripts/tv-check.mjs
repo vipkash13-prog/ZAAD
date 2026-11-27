@@ -81,13 +81,6 @@ async function ready(page, condition) {
   throw new Error('WebView condition timed out: ' + condition);
 }
 assert.match(adb('shell','pm','list','features'), /android.software.leanback/);
-// The TV image's launcher keeps raising a first-run dialog over other apps; mark setup complete
-// and disable only that dialog (root on the emulator) so the emulated DPAD reaches ZAAD.
-try { console.log('adb root →', execFileSync('adb', ['root'], {encoding:'utf8'}).trim()); execFileSync('sleep', ['5']); } catch { console.log('adb root unavailable'); }
-for (const command of [['settings','put','secure','tv_user_setup_complete','1'], ['settings','put','global','device_provisioned','1'],
-  ['settings','put','secure','user_setup_complete','1'], ['pm','disable','com.google.android.tvlauncher/.dialog.ShowDialogsActivity']]) {
-  try { console.log(command.join(' '), '→', adbSteady('shell', ...command)); } catch (error) { console.log(command.join(' '), 'failed:', error.message.split('\n')[1]); }
-}
 console.log('Installing alpha.1 TV build:', adbSteady('install', baseline));
 let savedBefore;
 let page = await connect();
@@ -108,15 +101,6 @@ try {
   await ready(page, 'document.body.classList.contains("tv") && document.querySelectorAll(".tile").length === 15');
   console.log('alpha.2 TV home rendered');
   assert.deepEqual(await page.eval('JSON.parse(localStorage.getItem("zaad-saved"))'), savedBefore);
-  // The TV image's launcher can raise a first-run dialog over the app; bring ZAAD to the front
-  // so the DPAD key events reach it, and confirm it holds the window focus.
-  for (let attempt = 0; attempt < 10; attempt++) {
-    adbSteady('shell','am','start','-W','-n',packageId + '/.MainActivity');
-    await delay(2000);
-    if (/mCurrentFocus=.*org\.zaad\.app/.test(adbSteady('shell','dumpsys','window'))) break;
-    if (attempt === 9) throw new Error('ZAAD did not take window focus on the TV emulator.');
-  }
-  await ready(page, 'document.visibilityState === "visible"');
   await page.eval('document.activeElement.blur()');
   adbSteady('shell','input','keyevent','KEYCODE_DPAD_RIGHT');
   await ready(page, 'document.activeElement.classList.contains("tile")');
