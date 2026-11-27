@@ -25,9 +25,11 @@ try {
   }
   for (const name of ['ZAAD-TV.apk', 'ZAAD-Mobile.apk', 'ZAAD-iOS.ipa']) {
     const response = await context.request.get(new URL('/downloads/' + name, url).href);
-    assert.equal(response.status(), 401);
+    assert.equal(response.status(), 200);
+    assert.equal(response.headers()['www-authenticate'], undefined);
+    assert.equal(response.headers()['content-disposition'], 'attachment; filename="' + name + '"');
   }
-  console.log('PASS: public live preview with protected downloads in mobile WebKit, Quran reader, and accessible PWA assets.');
+  console.log('PASS: public live preview with direct downloads in mobile WebKit, Quran reader, and accessible PWA assets.');
 } finally {
   await browser.close();
 }

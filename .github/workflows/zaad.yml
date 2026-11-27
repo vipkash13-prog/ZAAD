@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       deploy_private_web:
-        description: Deploy the Cloudflare preview with protected downloads
+        description: Deploy the Cloudflare preview with direct downloads
         type: boolean
         default: false
       sign_android:
@@ -247,12 +247,11 @@ jobs:
       - name: Stage verified downloads
         working-directory: zaad/deploy/cloudflare
         run: bash stage-downloads.sh
-      - name: Deploy and verify public app and protected downloads
+      - name: Deploy and verify public app and direct downloads
         working-directory: zaad/deploy/cloudflare
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ZAAD_PREVIEW_PASSWORD: ${{ secrets.ZAAD_PREVIEW_PASSWORD }}
           WRANGLER_SEND_METRICS: 'false'
         run: bash deploy.sh
 
