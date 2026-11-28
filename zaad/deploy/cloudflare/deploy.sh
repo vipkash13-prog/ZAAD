@@ -4,6 +4,7 @@ umask 077
 : "${CLOUDFLARE_ACCOUNT_ID:?Missing GitHub Secret CLOUDFLARE_ACCOUNT_ID}"
 : "${CLOUDFLARE_API_TOKEN:?Missing GitHub Secret CLOUDFLARE_API_TOKEN}"
 wrangler() { npm exec --yes --package wrangler@4.168.0 -- wrangler "$@"; }
+node prepare-seo.mjs
 output="$(wrangler deploy)"
 if [[ -n "${RESEND_API_KEY:-}" ]]; then
   # Error reports are emailed through Resend; the key lives only in GitHub and Cloudflare secrets.
@@ -26,9 +27,17 @@ for asset in index.html app.js sw.js manifest.webmanifest tafseer.js adhan.mp3; 
   path="/$asset"
   [[ "$asset" != index.html ]] || path="/"
   curl -fsS --retry 4 --max-time 25 -D "$work/headers" -o "$work/$asset" "$url$path"
-  ! grep -qi '^www-authenticate:' "$work/headers"
+  ! grep -Eqi '^(www-authenticate:|x-robots-tag:.*(noindex|none))' "$work/headers"
   cmp "$work/$asset" "assets/$asset"
 done
+for path in /en/ /robots.txt /sitemap.xml /icon-192.png /icon-512.png; do
+  curl -fsS --retry 4 --max-time 25 -D "$work/headers" -o "$work/seo" "$url$path"
+  ! grep -Eqi '^(www-authenticate:|x-robots-tag:.*(noindex|none))' "$work/headers"
+done
+curl -fsS --max-time 25 "$url/robots.txt" | grep -Fx "Sitemap: $url/sitemap.xml"
+curl -fsS --max-time 25 "$url/sitemap.xml" > "$work/sitemap.xml"
+grep -Fq "<loc>$url/</loc>" "$work/sitemap.xml"
+grep -Fq "<loc>$url/en/</loc>" "$work/sitemap.xml"
 for name in ZAAD-TV.apk ZAAD-Mobile.apk ZAAD-iOS.ipa; do
   path="/downloads/$name"
   status="$(curl -sS --head --max-time 25 -D "$work/headers" -o /dev/null -w '%{http_code}' "$url$path")"

@@ -1,10 +1,14 @@
+import {englishPage, robotsText, sitemap} from './seo.mjs';
+
 // The site is public: search engines may index it and browsers revalidate on every visit.
 const responseHeaders = {
   'Cache-Control': 'public, max-age=0, must-revalidate',
 };
-const ORIGIN = 'https://zaad-private-preview.vipkash13.workers.dev';
-const ROBOTS = 'User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + ORIGIN + '/sitemap.xml\n';
-const SITEMAP = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + ORIGIN + '/</loc></url></urlset>\n';
+const generated = {
+  '/robots.txt': [robotsText, 'text/plain'],
+  '/sitemap.xml': [sitemap, 'application/xml'],
+  '/en/': [englishPage, 'text/html'],
+};
 
 const publicPaths = new Set([
   '/', '/index.html', '/app.js', '/style.css', '/hero.webp', '/icon-192.png',
@@ -84,8 +88,19 @@ export default {
     }
     const path = url.pathname;
     if (path === '/api/report') return handleReport(request, env);
-    if (path === '/robots.txt') return new Response(ROBOTS, {headers:{...responseHeaders, 'Content-Type':'text/plain; charset=utf-8'}});
-    if (path === '/sitemap.xml') return new Response(SITEMAP, {headers:{...responseHeaders, 'Content-Type':'application/xml; charset=utf-8'}});
+    if (Object.hasOwn(generated, path)) {
+      if (!['GET', 'HEAD'].includes(request.method)) {
+        return new Response(null, {status:405, headers:{...responseHeaders, Allow:'GET, HEAD'}});
+      }
+      const [body, type] = generated[path];
+      return new Response(request.method === 'HEAD' ? null : body, {
+        headers:{...responseHeaders, 'Content-Type':type + '; charset=utf-8'},
+      });
+    }
+    if (path === '/en') {
+      url.pathname = '/en/';
+      return new Response(null, {status:308, headers:{...responseHeaders, Location:url.href}});
+    }
     const download = downloads.get(path);
     if (!download && !publicPaths.has(path) && !/^\/data\/[a-z0-9-]+\.json$/.test(path)) {
       return new Response('Not found.', {status:404, headers:responseHeaders});

@@ -329,6 +329,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ZAAD_GOOGLE_SITE_VERIFICATION: ${{ vars.ZAAD_GOOGLE_SITE_VERIFICATION }}
           WRANGLER_SEND_METRICS: 'false'
         run: bash deploy.sh
       - name: Publish the release
@@ -347,13 +348,14 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Deploy the site with the published v1.1.0 downloads
+      - name: Deploy the site with the latest published downloads
         if: ${{ inputs.deploy_web }}
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ZAAD_GOOGLE_SITE_VERIFICATION: ${{ vars.ZAAD_GOOGLE_SITE_VERIFICATION }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
           set -euo pipefail
