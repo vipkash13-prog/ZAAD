@@ -93,7 +93,7 @@ test('the site is public and indexable; downloads stay uncached', async () => {
   assert.match(home.headers.get('Cache-Control'), /^public/);
   const robots = await worker.fetch(new Request(origin + '/robots.txt'), env);
   assert.match(await robots.text(), /Allow: \/\n/);
-  assert.match(await (await worker.fetch(new Request(origin + '/sitemap.xml'), env)).text(), /<loc>https:\/\/zaad-private-preview/);
+  assert.match(await (await worker.fetch(new Request(origin + '/sitemap.xml'), env)).text(), /<loc>https:\/\/zaad\.vipkash13\.workers\.dev\/</);
   const apk = await worker.fetch(new Request(origin + '/downloads/ZAAD-TV.apk'), env);
   assert.equal(apk.headers.get('Cache-Control'), 'no-store');
 });

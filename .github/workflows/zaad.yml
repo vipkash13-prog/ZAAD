@@ -370,7 +370,7 @@ jobs:
         run: |
           set -euo pipefail
           sleep 5
-          curl -sS -X POST https://zaad-private-preview.vipkash13.workers.dev/api/report \
+          curl -sS -X POST https://zaad.vipkash13.workers.dev/api/report \
             -H 'Content-Type: application/json' -o "$RUNNER_TEMP/report.json" -w '%{http_code}\n' \
             --data "{\"section\":\"عام\",\"description\":\"رسالة اختبار من نظام البلاغات في زاد (تشغيل $GITHUB_RUN_ID). يمكن حذفها.\",\"source\":\"اختبار آلي\",\"platform\":\"اختبار الخادم\",\"elapsed\":9000,\"website\":\"\"}" | tee "$RUNNER_TEMP/status"
           cat "$RUNNER_TEMP/report.json"; echo

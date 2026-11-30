@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright-core';
 
-const [engine, assetsDir, site = 'https://zaad-private-preview.vipkash13.workers.dev/'] = process.argv.slice(2);
+const [engine, assetsDir, site = 'https://zaad.vipkash13.workers.dev/'] = process.argv.slice(2);
 const browser = engine === 'webkit'
   ? await webkit.launch()
   : await chromium.launch({ executablePath: process.env.ZAAD_BROWSER || '/usr/bin/google-chrome', args: ['--no-sandbox'] });

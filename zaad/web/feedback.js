@@ -7,7 +7,7 @@ export const NOTICE = [
   'زاد — صدقة جارية للجميع، نسأل الله القبول والإخلاص.',
 ];
 export const THANKS = 'شكرًا لمساهمتك في تصحيح المحتوى، جزاك الله خيرًا';
-const WORKER = 'https://zaad-private-preview.vipkash13.workers.dev';
+const WORKER = 'https://zaad.vipkash13.workers.dev';
 const endpoint = () => (location.origin === WORKER ? '' : WORKER) + '/api/report';
 const ERRORS = {
   wait: 'أُرسل بلاغ من جهازك قبل قليل. انتظر دقيقة ثم أعد المحاولة.',

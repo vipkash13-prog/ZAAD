@@ -100,7 +100,7 @@ public final class MainActivity extends Activity {
                 if ("https".equals(url.getScheme()) && "cdn.mp3quran.net".equals(url.getHost()) &&
                         url.getPath() != null && url.getPath().matches("/audio/[a-z0-9-]+/r[0-9]+/[0-9]{3}\\.mp3")) return null;
                 // Error reports go to the ZAAD Worker, which relays them to the project's email.
-                if ("https".equals(url.getScheme()) && "zaad-private-preview.vipkash13.workers.dev".equals(url.getHost()) &&
+                if ("https".equals(url.getScheme()) && "zaad.vipkash13.workers.dev".equals(url.getHost()) &&
                         "/api/report".equals(url.getPath())) return null;
                 String name = url.getLastPathSegment();
                 String path = url.getPath();

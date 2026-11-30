@@ -2,7 +2,7 @@
 const responseHeaders = {
   'Cache-Control': 'public, max-age=0, must-revalidate',
 };
-const ORIGIN = 'https://zaad-private-preview.vipkash13.workers.dev';
+const ORIGIN = 'https://zaad.vipkash13.workers.dev';
 const ROBOTS = 'User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + ORIGIN + '/sitemap.xml\n';
 const SITEMAP = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + ORIGIN + '/</loc></url></urlset>\n';
 
