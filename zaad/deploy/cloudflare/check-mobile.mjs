@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { devices, webkit } from 'playwright-core';
 const url = new URL(process.env.ZAAD_PREVIEW_URL);
-assert.match(url.origin, /^https:\/\/zaad-private-preview\.[a-z0-9-]+\.workers\.dev$/);
+assert.match(url.origin, /^https:\/\/zaad\.[a-z0-9-]+\.workers\.dev$/);
 const landing = await fetch(url, {redirect: 'error'});
 assert.equal(landing.status, 200);
 assert.equal(landing.headers.has('www-authenticate'), false);

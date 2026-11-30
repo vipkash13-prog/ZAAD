@@ -12,8 +12,8 @@ if [[ -n "${RESEND_API_KEY:-}" ]]; then
 else
   echo 'RESEND_API_KEY is not set; error reports will answer 503 until it is added.'
 fi
-url="$(grep -Eo 'https://zaad-private-preview\.[a-z0-9-]+\.workers\.dev' <<<"$output" | sort -u)"
-[[ "$url" =~ ^https://zaad-private-preview\.[a-z0-9-]+\.workers\.dev$ ]]
+url="$(grep -Eo 'https://zaad\.[a-z0-9-]+\.workers\.dev' <<<"$output" | sort -u)"
+[[ "$url" =~ ^https://zaad\.[a-z0-9-]+\.workers\.dev$ ]]
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
